@@ -298,7 +298,14 @@ function renderAll(){ syncAccess(); renderList();''')
         '      <button class="btn" id="igPreviewBtn" type="button" title="See the post the way it will look on Instagram">'
         '<svg class="kh-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">'
         '<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg> Preview</button>\n      ${reel ?')
-    rep('<link rel="stylesheet" href="/css/studio-theme.css">\n', '<link rel="stylesheet" href="/css/studio-theme.css">\n<link rel="stylesheet" href="/css/igpreview.css">\n')
+    rep('<link rel="stylesheet" href="/css/studio-theme.css">\n', '<link rel="stylesheet" href="/css/studio-theme.css">\n<link rel="stylesheet" href="/css/igpreview.css">\n<link rel="stylesheet" href="/css/copytext.css">\n')
+
+    # ---------- Copy text (js/copytext.js): the words by slide or as paragraphs, e.g. for Canva ----------
+    rep(' Preview</button>\n      ${reel ?',
+        ' Preview</button>\n'
+        '      <button class="btn" id="khCopyText" type="button" title="See and copy the words, by slide or as paragraphs">'
+        '<svg class="kh-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+        '<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5"/></svg> Copy text</button>\n      ${reel ?')
 
     # icon-only buttons on narrow screens keep a tooltip
     rep('<button class="btn" id="dlSlide">Download this slide</button>', '<button class="btn" id="dlSlide" title="Download this slide (PNG)">Download this slide</button>')

@@ -104,3 +104,11 @@ document.title = `${STUDIOS[studio].name} · Konnected House`;
 window.__khResolve({ use: async name => api[name] || null });
 if (!engine) startComments(studio, s);
 if (!engine) import("./igpreview.js");
+// Copy text: the post's words, by slide or as paragraphs (js/copytext.js)
+if (!engine) document.addEventListener("click", async e => {
+  if (!e.target.closest || !e.target.closest("#khCopyText")) return;
+  const S = window.__studio, st = S && S.state, p = st && st.posts.get(st.currentId); if (!p) return;
+  const { openCopyPanel } = await import("./copytext.js");
+  let pillar = ""; try { pillar = S.engine.info(p.id, JSON.parse(JSON.stringify(p))).pillar; } catch (err) { /* the panel works without it */ }
+  openCopyPanel(p, { show: STUDIOS[studio].show, pillar: p.format === "carousel" || !p.format ? pillar : "" });
+});
