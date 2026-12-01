@@ -390,7 +390,7 @@ const DAYS = {
   sun:{short:"Sun", name:"Sunday",    pillar:"The Big Question",    accent:"#C9060D", hi:"#C9060D", base:"#0D0D0D", cta:WATCH}
 };
 const DAY_ORDER = ["mon","tue","wed","thu","fri","sat","sun"];
-const LAYOUTS = {photo:"Photo + text", split:"Two stills", step:"Big number", quiz:"True or false", dodont:"Do & Don’t", paper:"Paper note", chat:"Couples chat", cta:"Closing CTA"};
+const LAYOUTS = {photo:"Photo + text", split:"Two stills", step:"Big number", quiz:"True or false", trivia:"Quiz game", dodont:"Do & Don’t", paper:"Paper note", chat:"Couples chat", cta:"Closing CTA"};
 const STATUS = {draft:"Draft", ready:"Ready", posted:"Posted"};
 
 /* ---------- small utils ---------- */
@@ -1356,6 +1356,380 @@ function drawChatLayout(ctx, p, s, t){
   });
   ctx.restore();
 }
+/* ---------- Quiz game (Joseph, 2026-12-01) ----------
+   layout "trivia": multiple choice, for series like Konnected Trivia, Let's play the Money Game and How well do
+   you know your spouse? slide.mc picks the slide:
+   "title"   tag and tag2 = the two parts of the series name, headline = the topic, sub = a small line
+   unset     a question: tag = its label (else "Question n"), headline = the question, opts = up to four options,
+             one per line (A-D), ans = the right letter (shown only on the reveal), badge = points; a photo sits
+             in a circle above the question (guess the guest)
+   "answers" the ask to comment the answers in order, one numbered box per question
+   "reveal"  every question's right answer
+   "score"   score bands from opts, one per line ("8-10: Soulmates")
+   design: unset = quiz bubbles, "tilt" = a tilted card, "panel" = bold panel (options as dark pills on a
+   day-colour panel), "speech" = everything inside one big cream speech bubble. */
+const MC_KINDS = [["title", "Title"], ["", "Question"], ["answers", "Answers ask"], ["reveal", "Answers reveal"], ["score", "Score guide"]];
+const MC_PRESETS = [
+  {key: "trivia", name: "Konnected Trivia", ub: false, set: {tag: "Konnected", tag2: "Trivia!", design: null}},
+  {key: "money", name: "Let’s play the Money Game", ub: false, set: {tag: "Let’s play the", tag2: "Money Game", design: "panel"}},
+  {key: "spouse", name: "How well do you know your spouse?", ub: true, set: {tag: "How well do you know", tag2: "your spouse?", design: "speech"}},
+  {key: "ubtrivia", name: "Unbroken Trivia", ub: true, set: {tag: "Unbroken", tag2: "Trivia!", design: "tilt"}}
+];
+const ubStudio = () => /unbroken/.test(S().handle);
+const mcQs = p => p.slides.filter(x => x.layout === "trivia" && !x.mc);
+const mcOpts = s => String(s.opts || "").split("\n").map(x => x.trim()).filter(Boolean).slice(0, 4);
+const mcFont = (w, px) => `${w} ${Math.round(px)}px Poppins, system-ui, sans-serif`;
+const mcLabel = (p, s) => String(s.tag || "").trim() || `Question ${mcQs(p).findIndex(x => x.id === s.id) + 1 || 1}`;
+// rows for the reveal (each question's right answer) and the score guide (the bands)
+function mcRows(p, s, kind){
+  if (kind === "reveal") return mcQs(p).map((q, i) => { const o = mcOpts(q), k = q.ans ? "ABCD".indexOf(q.ans) : -1; return {cap: String(i + 1), lead: k >= 0 ? q.ans : "?", text: k >= 0 ? (o[k] || "") : "No answer picked yet"}; });
+  return mcOpts(s).map(l => { const m = l.match(/^([^:]{1,14}):\s*(.+)$/); return {cap: m ? m[1].trim() : "", lead: "", text: m ? m[2] : l}; });
+}
+// a rounded speech bubble; tail -1 = bottom left, 1 = bottom right
+function speech(ctx, x, y, w, h, r, fill, tail){
+  rr(ctx, x, y, w, h, r); ctx.fillStyle = fill; ctx.fill();
+  if (tail){ const tx = tail < 0 ? x + w*.24 : x + w*.76; ctx.beginPath(); ctx.moveTo(tx - 24, y + h - 6); ctx.lineTo(tx + 24, y + h - 6); ctx.lineTo(tx + tail*14, y + h + 38); ctx.closePath(); ctx.fill(); }
+}
+function sparks(ctx, x, y, color, dir){
+  ctx.lineWidth = 7; ctx.lineCap = "round"; ctx.strokeStyle = color;
+  [-1.15, -.6, -.05].forEach(a => { const an = dir < 0 ? Math.PI - a : a; ctx.beginPath(); ctx.moveTo(x + Math.cos(an)*14, y + Math.sin(an)*14); ctx.lineTo(x + Math.cos(an)*50, y + Math.sin(an)*50); ctx.stroke(); });
+}
+function drawTriviaLayout(ctx, p, s, t){
+  const look = shapeOf(s) || "bubbles", kind = s.mc || "", ink = s.textColor || "#FFFFFF", sc = s.scale || 1, cw = W - 2*M;
+  drawBase(ctx, t);
+  const img = kind ? darkPhoto(ctx, p, s, t) : null;
+  shadowOn(ctx, false);
+  const c = {p, s, t, look, ink, sc, cw, img, T0: themeOf(p)};
+  if (look === "speech") return mcSpeech(ctx, c, kind);
+  if (kind === "title") return mcTitle(ctx, c);
+  if (kind === "answers" || kind === "reveal" || kind === "score") return mcList(ctx, c, kind);
+  if (look === "panel") return mcPanelQuestion(ctx, c);
+  mcQuestion(ctx, c);
+}
+function mcTitle(ctx, c){
+  const {s, t, look, ink, sc, cw, img, T0} = c, a = String(s.tag || "").trim(), b = String(s.tag2 || "").trim() || "Quiz time!";
+  const panel = look === "panel", below = [];
+  if (s.headline && look !== "tilt") below.push(headItem(s, s.headline, 50*sc, 700, cw - 40, 0));
+  if (s.sub && !panel) below.push({k:"rich", text:s.sub, size:30*sc, weight:500, maxW:cw - 80, lh:1.22*(s.lh||1), color:"rgba(255,255,255,.84)", gap:22});
+  if (s.coverArrow !== false) below.push({k:"arrow", gap:44});
+  if (below.length) below[0].gap = 0;
+  const bh = below.length ? stackHeight(ctx, below) : 0, fit = (txt, max, maxW) => { ctx.font = mcFont(900, max); return Math.min(max, max * maxW / Math.max(1, ctx.measureText(txt).width)); };
+  const lift = () => { ctx.shadowColor = "rgba(0,0,0,.28)"; ctx.shadowBlur = 34; ctx.shadowOffsetY = 14; };
+  let blockH, drawBlock;
+  if (look === "bubbles"){
+    // the series name in two speech bubbles, a question-mark bubble above
+    const f1 = a ? fit(a, 100*sc, cw*.84 - 100) : 0, f2 = fit(b, 150*sc, cw - 120), h1 = a ? f1*1.55 : 0, h2 = f2*1.45;
+    blockH = h1 + h2 + (a ? 30 : 0) + 50;
+    drawBlock = y => {
+      const c2 = PANEL && PANEL.light ? T0.base : "#FFFFFF", i2 = lum(c2) > .45 ? T0.base : "#FFFFFF";
+      let yy = y;
+      ctx.font = mcFont(900, f2); const w2 = ctx.measureText(b).width + 120;
+      if (a){
+        ctx.font = mcFont(900, f1); const w1 = ctx.measureText(a).width + 100, x1 = Math.max(M - 20, W/2 - w1/2 - 50);
+        turned(ctx, x1 + w1/2, yy + h1/2, -4, () => { ctx.save(); lift(); speech(ctx, x1, yy, w1, h1, h1*.32, t.accent, -1); ctx.restore();
+          ctx.fillStyle = t.ink; ctx.font = mcFont(900, f1); ctx.fillText(a, x1 + 50, yy + h1/2 + f1*.36); });
+        yy += h1 + 30;   // the bubbles are turned opposite ways, so they need a gap
+      }
+      const x2 = Math.min(W - M + 20 - w2, W/2 - w2/2 + (a ? 50 : 0));
+      turned(ctx, x2 + w2/2, yy + h2/2, 3, () => { ctx.save(); lift(); speech(ctx, x2, yy, w2, h2, h2*.3, c2, 1); ctx.restore();
+        ctx.fillStyle = i2; ctx.font = mcFont(900, f2); ctx.fillText(b, x2 + 60, yy + h2/2 + f2*.36); });
+      const qx = W - M - 60, qy = y - 96;
+      turned(ctx, qx, qy, 10, () => { ctx.save(); lift(); speech(ctx, qx - 64, qy - 58, 128, 116, 42, t.hi, -1); ctx.restore();
+        ctx.fillStyle = inkFor(t.hi); ctx.font = mcFont(900, 84); ctx.textAlign = "center"; ctx.fillText("?", qx, qy + 30); ctx.textAlign = "left"; });
+      sparks(ctx, qx - 96, qy + 10, t.hi, -1);
+    };
+  } else if (look === "tilt"){
+    // the name on a day-colour card with a tilted outline behind it; the first part on a tab
+    const cf = t.accent, ci = inkFor(cf), inner = [{k:"rich", text:b, size:120*sc, weight:900, maxW:cw - 120, lh:.92, fam:"sans", color:ci, gap:0}];
+    if (s.headline) inner.push({...headItem(s, s.headline, 46*sc, 700, cw - 140, 30), color: ci});
+    const ih = stackHeight(ctx, inner), ch = ih + (a ? 150 : 110);
+    blockH = ch + 40;
+    drawBlock = y => {
+      const cy = y + 40;
+      turned(ctx, W/2, cy + ch/2, 4, () => { rr(ctx, M - 10, cy, cw + 20, ch, 60); ctx.lineWidth = 3; ctx.strokeStyle = hexA(ink, .8); ctx.stroke(); });
+      rr(ctx, M, cy, cw, ch, 60); ctx.fillStyle = cf; ctx.fill();
+      drawStack(ctx, inner, cy + (a ? 96 : 56), "center", W/2, {...t, hi: readable([T0.hi, T0.base, ci], cf, 2.4)}, false);
+      if (a){ const tab = contrast(cf, "#111318") >= 2.5 ? "#111318" : "#FFFFFF"; ctx.font = mcFont(700, 38); const tw = ctx.measureText(a).width + 80;
+        rr(ctx, W/2 - tw/2, cy - 40, tw, 80, 40); ctx.fillStyle = tab; ctx.fill(); ctx.fillStyle = inkFor(tab); ctx.textAlign = "center"; ctx.fillText(a, W/2, cy + 13); ctx.textAlign = "left"; }
+    };
+  } else {
+    // bold panel: a tilted day-colour tag, the name huge in capitals, a big question mark, a slash bar, the small
+    // line in a day-colour box
+    // two big lines when the name is two or more words that would be small on one line
+    const B = b.toUpperCase(), ws = B.split(/\s+/), half = Math.ceil(ws.length/2);
+    let lines = [B], f2 = fit(B, 230*sc, cw);
+    if (ws.length > 1 && f2 < 175*sc){ const two = [ws.slice(0, half).join(" "), ws.slice(half).join(" ")], f = Math.min(...two.map(l => fit(l, 230*sc, cw))); if (f > f2*1.15){ lines = two; f2 = f; } }
+    const lh2 = f2*.86, wordsH = f2*.74 + (lines.length - 1)*lh2, dateH = s.sub ? 84 : 0;
+    blockH = (a ? 118 : 0) + wordsH + 64 + (dateH ? dateH + 40 : 0);
+    drawBlock = y => {
+      let qx = W - M - 70, qy = y + 10;
+      if (a){
+        ctx.font = mcFont(800, 50); const tw = ctx.measureText(a).width + 72, tx = Math.max(M, W/2 - tw/2 - 50);
+        turned(ctx, tx + tw/2, y + 42, -4, () => { ctx.save(); lift(); rr(ctx, tx, y, tw, 86, 18); ctx.fillStyle = t.accent; ctx.fill(); ctx.restore();
+          ctx.font = mcFont(800, 50); ctx.fillStyle = t.ink; ctx.fillText(a, tx + 36, y + 61); });
+        qx = Math.min(W - M - 40, tx + tw + 80); qy = y - 10;
+      }
+      const by = y + (a ? 118 : 0);
+      ctx.font = mcFont(900, f2); ctx.fillStyle = ink; ctx.textAlign = "center"; shadowOn(ctx, !!img); lines.forEach((l, i) => ctx.fillText(l, W/2, by + f2*.74 + i*lh2)); shadowOn(ctx, false);
+      // the question mark sits beside the tag, above the name
+      turned(ctx, qx, by - 70, 12, () => { ctx.font = mcFont(900, 160); ctx.fillStyle = t.hi; ctx.fillText("?", qx, by - 8); });
+      ctx.textAlign = "left"; sparks(ctx, qx + 60, by - 120, t.hi, 1);
+      const sy = by + wordsH + 40;
+      ctx.beginPath(); ctx.moveTo(W/2 - 300, sy + 3); ctx.lineTo(W/2 + 260, sy - 7); ctx.lineTo(W/2 + 300, sy + 2); ctx.lineTo(W/2 + 260, sy + 9); ctx.closePath(); ctx.fillStyle = t.accent; ctx.fill();
+      if (dateH){ ctx.font = mcFont(700, 38); const dw = ctx.measureText(s.sub).width + 80, dy = sy + 40; rr(ctx, W/2 - dw/2, dy, dw, dateH, 10); ctx.fillStyle = t.accent; ctx.fill();
+        ctx.fillStyle = t.ink; ctx.textAlign = "center"; ctx.fillText(s.sub, W/2, dy + dateH/2 + 13); ctx.textAlign = "left"; }
+    };
+  }
+  const y = Math.max(look === "bubbles" ? 330 : 240, (H - blockH - (bh ? 90 + bh : 0))/2 + 20);
+  drawBlock(y);
+  if (below.length) drawStack(ctx, below, y + blockH + 90, "center", W/2, t, !!img);
+}
+/* the options: two to a row when four short ones fit, else one per row (long ones wrap) */
+function mcOptions(ctx, opts, w, k, st){
+  const fs = 42*k, gap = 22, cellW = (w - gap)/2, hh = st.h, rad = hh*.32, capW = st.cap ? hh*1.05 : 0, textX = st.cap ? capW + 26 : hh*.5 + rad + 26;
+  ctx.font = mcFont(st.weight || 600, fs);
+  const grid = opts.length === 4 && opts.every(o => ctx.measureText(o.replace(/[*=]/g, "")).width <= cellW - textX - 30);
+  const cells = opts.map((o, i) => {
+    const L = layoutRich(ctx, o, fs, st.weight || 600, (grid ? cellW : w) - textX - 34, 1, "sans", 0, false);
+    return {o, i, L, h: Math.max(hh, L.h + 40)};
+  });
+  const rows = grid ? [[cells[0], cells[1]], [cells[2], cells[3]]] : cells.map(x => [x]);
+  const rowH = rows.map(r => Math.max(...r.map(x => x.h)));
+  return {h: rowH.reduce((a, b) => a + b, 0) + gap*(rows.length - 1), draw(x0, y0){
+    let y = y0;
+    rows.forEach((r, ri) => {
+      const h = rowH[ri];
+      r.forEach((cell, ci) => {
+        const cwid = grid ? cellW : w, x = x0 + ci*(cellW + gap), R = Math.min(h/2, 52);
+        rr(ctx, x, y, cwid, h, R); if (st.fill){ ctx.fillStyle = st.fill; ctx.fill(); } if (st.stroke){ ctx.lineWidth = 3; ctx.strokeStyle = st.stroke; ctx.stroke(); }
+        if (st.cap){
+          // a white cap on the pill's left end with the letter (bold panel)
+          ctx.save(); rr(ctx, x, y, cwid, h, R); ctx.clip(); ctx.fillStyle = st.cap; ctx.fillRect(x, y, capW, h); ctx.restore();
+          ctx.font = mcFont(800, fs); ctx.fillStyle = st.capInk; ctx.textAlign = "center"; ctx.fillText("ABCD"[cell.i] + ".", x + capW/2 + 4, y + h/2 + fs*.36); ctx.textAlign = "left";
+        } else {
+          const cx = x + hh*.5, cy = y + h/2; ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI*2); ctx.fillStyle = st.mark; ctx.fill();
+          ctx.font = mcFont(800, rad*1.05); ctx.fillStyle = inkFor(st.mark); ctx.textAlign = "center"; ctx.fillText("ABCD"[cell.i], cx, cy + rad*.37); ctx.textAlign = "left";
+        }
+        drawRich(ctx, cell.L, y + (h - cell.L.h)/2, "left", x + textX, st.ink, st.hi, st.hi);
+      });
+      y += h + gap;
+    });
+  }};
+}
+/* bold panel colours: the panel in the day colour, pills that stand out on it, white caps, the words in the panel colour */
+function boldColours(c){
+  const {t, T0} = c, panel = t.accent, pill = readable([T0.base, "#111318", "#FFFFFF"], panel, 2.2);
+  const cap = lum(pill) > .45 ? panel : "#FFFFFF", capInk = cap === "#FFFFFF" ? pill : inkFor(cap);
+  return {panel, pill, cap, capInk, txt: readable([panel, T0.hi, T0.accent, inkFor(pill)], pill, 3)};
+}
+function mcPanelQuestion(ctx, c){
+  const {p, s, t, ink, sc, cw, T0} = c, img = s.textOnly ? null : getImg(s.img), label = mcLabel(p, s), opts = mcOpts(s), bc = boldColours(c), pad = 44;
+  const hint = s.sub ? [{k:"rich", text:s.sub, size:28*sc, weight:500, maxW:cw, lh:1.2*(s.lh||1), color:"rgba(255,255,255,.84)", gap:0}] : [];
+  const hh = hint.length ? 50 + stackHeight(ctx, hint) : 0;
+  let q, qh, ob, r, total, k = sc;
+  const measure = () => {
+    q = s.headline ? [headItem(s, s.headline, 60*k, 800, cw - 20, 0)] : []; qh = q.length ? stackHeight(ctx, q) : 0; r = img ? 110*k/sc : 0;
+    ob = mcOptions(ctx, opts, cw - 2*pad, k*1.08, {h: 106*k/sc, fill: bc.pill, cap: bc.cap, capInk: bc.capInk, ink: bc.txt, hi: bc.txt, weight: 700});
+    total = 86 + 48 + (img ? 2*r + 36 : 0) + qh + (opts.length ? 56 + ob.h + 2*pad : 0) + hh;
+  };
+  measure();
+  while (total > H - 150 - 190 && k > sc*.6){ k *= .94; measure(); }
+  let y = Math.max(190, 180 + (H - 150 - 180 - total)/2);
+  ctx.font = mcFont(800, 38); const lw = ctx.measureText(label).width + 64;
+  turned(ctx, W/2, y + 40, -3, () => { rr(ctx, W/2 - lw/2, y, lw, 80, 14); ctx.fillStyle = t.accent; ctx.fill(); ctx.font = mcFont(800, 38); ctx.fillStyle = t.ink; ctx.textAlign = "center"; ctx.fillText(label, W/2, y + 54); ctx.textAlign = "left"; });
+  if (s.badge && s.badgePos !== "top-left") drawPill(ctx, s.badge.toUpperCase(), W - M, y + 14, {fill: "transparent", stroke: t.hi, color: t.hi, size: 24, h: 52, padX: 24, sp: 2, align: "right"});
+  y += 86 + 48;
+  if (img){ const cx = W/2, cy = y + r; ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI*2); ctx.clip(); drawCover(ctx, img, cx - r, cy - r, 2*r, 2*r, s.fx, s.fy, s.zoom, bwOf(p, s), rtOf(s, 1)); ctx.restore();
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI*2); ctx.lineWidth = 8; ctx.strokeStyle = t.accent; ctx.stroke(); y += 2*r + 36; }
+  if (q.length) drawStack(ctx, q, y, "center", W/2, t, false);
+  y += qh;
+  if (opts.length){
+    y += 56; const ph = ob.h + 2*pad;
+    rr(ctx, M, y, cw, ph, 36); ctx.fillStyle = bc.panel; ctx.fill();
+    ob.draw(M + pad, y + pad); y += ph;
+    if (y > H - 130) LIGHT.bottom = bc.panel;
+  }
+  if (hint.length) drawStack(ctx, hint, y + 50, "center", W/2, t, !!c.img);
+}
+function mcQuestion(ctx, c){
+  const {p, s, t, look, ink, sc, cw, T0} = c, img = s.textOnly ? null : getImg(s.img);
+  const label = mcLabel(p, s), opts = mcOpts(s);
+  const hint = s.sub ? [{k:"rich", text:s.sub, size:28*sc, weight:500, maxW:cw, lh:1.2*(s.lh||1), color:"rgba(255,255,255,.84)", gap:0}] : [];
+  const hh = hint.length ? 54 + stackHeight(ctx, hint) : 0;
+  let r = img ? 116 : 0;
+  const photo = (cx, cy) => { if (!img) return; ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI*2); ctx.clip(); drawCover(ctx, img, cx - r, cy - r, 2*r, 2*r, s.fx, s.fy, s.zoom, bwOf(p, s), rtOf(s, 1)); ctx.restore();
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI*2); ctx.lineWidth = 8; ctx.strokeStyle = t.accent; ctx.stroke(); };
+  const tilt = look === "tilt", card = tilt ? t.accent : "#FFFFFF", cInk = tilt ? inkFor(card) : "#111318", pad = tilt ? 64 : 56, iw = cw - 2*pad;
+  const cHi = readable(tilt ? [T0.hi, T0.base, cInk] : [T0.hi, T0.accent, mix(T0.accent, cInk, .35), T0.base], card, 2.4);
+  const mark = tilt ? readable([card, T0.base], "#FFFFFF", 3) : readable([T0.accent, T0.base], card, 3);
+  // measured at a size; a long question with a photo and four long options shrinks until the card fits
+  let q, qh, ob, cardH, total, k = sc;
+  const measure = () => {
+    q = s.headline ? [{...headItem(s, s.headline, 60*k, 800, iw, 0), color: cInk}] : []; qh = q.length ? stackHeight(ctx, q) : 0;
+    const st = tilt ? {h: 106*k/sc, fill: "#FFFFFF", stroke: null, mark, ink: contrast(mark, "#FFFFFF") >= 4.5 ? mark : "#111318", hi: mark}
+                    : {h: 112*k/sc, fill: card, stroke: hexA(mark, .45), mark, ink: cInk, hi: cHi};
+    ob = mcOptions(ctx, opts, tilt ? iw - 40 : iw, k, st); r = img ? 116*k/sc : 0;
+    cardH = pad + 30 + (img ? 2*r + 36 : 0) + qh + (opts.length ? (tilt ? 56 : 84) + ob.h : 0) + pad; total = 46 + cardH + hh;
+  };
+  measure();
+  while (total > H - 150 - 200 && k > sc*.6){ k *= .94; measure(); }
+  const cy = Math.max(230, 190 + (H - 150 - 190 - total)/2 + 46);
+  if (tilt){ turned(ctx, W/2, cy + cardH/2, 4, () => { rr(ctx, M - 10, cy, cw + 20, cardH, 60); ctx.lineWidth = 3; ctx.strokeStyle = hexA(ink, .8); ctx.stroke(); }); }
+  ctx.save(); ctx.shadowColor = "rgba(0,0,0,.25)"; ctx.shadowBlur = 44; ctx.shadowOffsetY = 16; rr(ctx, M, cy, cw, cardH, tilt ? 60 : 52); ctx.fillStyle = card; ctx.fill(); ctx.restore();
+  if (!tilt && PANEL && PANEL.light){ rr(ctx, M, cy, cw, cardH, 52); ctx.lineWidth = 2; ctx.strokeStyle = hexA(T0.base, .14); ctx.stroke(); }
+  let y = cy + pad + 30;
+  if (img){ photo(W/2, y + r); y += 2*r + 36; }
+  if (q.length) drawStack(ctx, q, y, "center", W/2, {...t, hi: cHi, box: cHi}, false);
+  y += qh;
+  if (opts.length){
+    if (tilt) y += 56;
+    else { y += 42; ctx.beginPath(); ctx.moveTo(M + pad + 8, y); ctx.lineTo(W - M - pad - 8, y); ctx.lineWidth = 2.5; ctx.strokeStyle = hexA(mark, .55); ctx.stroke();
+      [M + pad + 8, W - M - pad - 8].forEach(x => { ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI*2); ctx.fillStyle = mark; ctx.fill(); }); y += 42; }
+    ob.draw(tilt ? M + pad + 20 : M + pad, y);
+  }
+  // the label: a speech bubble straddling the card (bubbles) or a dark tab (tilted card)
+  ctx.font = mcFont(800, tilt ? 36 : 32); const lw = (tilt ? ctx.measureText(label).width : spacedW(ctx, label.toUpperCase(), 3)) + 84;
+  if (tilt){ const tab = contrast(card, "#111318") >= 2.5 ? "#111318" : "#FFFFFF"; rr(ctx, W/2 - lw/2, cy - 40, lw, 80, 40); ctx.fillStyle = tab; ctx.fill();
+    ctx.font = mcFont(700, 36); ctx.fillStyle = inkFor(tab); ctx.textAlign = "center"; ctx.fillText(label, W/2, cy + 13); ctx.textAlign = "left"; }
+  else turned(ctx, W/2, cy, -3, () => { speech(ctx, W/2 - lw/2, cy - 46, lw, 88, 44, t.accent, -1); ctx.font = mcFont(800, 32); ctx.fillStyle = t.ink; spaced(ctx, label.toUpperCase(), W/2, cy + 9, 3, "center"); });
+  if (s.badge && s.badgePos !== "top-left") drawPill(ctx, s.badge.toUpperCase(), W - M - 24, cy - 26, {fill: t.hi, color: inkFor(t.hi), size: 24, h: 52, padX: 24, sp: 2, align: "right"});
+  if (cy + cardH > H - 130) LIGHT.bottom = card;   // a tall card runs under the swipe arrow
+  if (hint.length) drawStack(ctx, hint, cy + cardH + 54, "center", W/2, t, !!c.img);
+}
+/* the closing slides for bubbles, tilted card and bold panel: the ask (numbered boxes), the reveal (each
+   question's answer) and the score guide; bold panel puts them on its day-colour panel as pills */
+function mcList(ctx, c, kind){
+  const {p, s, t, look, ink, sc, cw, img} = c, qs = mcQs(p), bold = look === "panel", bc = bold ? boldColours(c) : null, pad = bold ? 44 : 0;
+  const head = s.headline ? [headItem(s, s.headline, 66*sc, 800, cw - 40, 0)] : [];
+  const tail = s.sub ? [{k:"rich", text:s.sub, size:30*sc, weight:500, maxW:cw - 60, lh:1.22*(s.lh||1), color:"rgba(255,255,255,.84)", gap:0}] : [];
+  const hh = head.length ? stackHeight(ctx, head) : 0, th = tail.length ? stackHeight(ctx, tail) : 0;
+  let bodyH, drawBody;
+  if (kind === "answers"){
+    const n = Math.max(1, qs.length), per = n <= 5 ? n : Math.ceil(n/2), rows = Math.ceil(n/per), gx = 26, bw = Math.min(150, (cw - 2*pad - (per - 1)*gx)/per), bh = Math.round(bw*1.1), rg = 64;
+    bodyH = rows*bh + (rows - 1)*rg + 30 + 2*pad;
+    drawBody = y0 => { const by = y0 + 30 + pad;
+      for (let i = 0; i < n; i++){
+        const row = Math.floor(i/per), inRow = Math.min(per, n - row*per), x = W/2 - (inRow*bw + (inRow - 1)*gx)/2 + (i - row*per)*(bw + gx), y = by + row*(bh + rg);
+        rr(ctx, x, y, bw, bh, 26);
+        if (bold){ ctx.fillStyle = bc.pill; ctx.fill(); } else { ctx.fillStyle = hexA(ink, .08); ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = hexA(ink, .34); ctx.stroke(); }
+        ctx.font = mcFont(800, bw*.4); ctx.fillStyle = bold ? hexA(bc.txt, .55) : hexA(ink, .3); ctx.textAlign = "center"; ctx.fillText("?", x + bw/2, y + bh/2 + bw*.16);
+        ctx.beginPath(); ctx.arc(x + bw/2, y, 27, 0, Math.PI*2); ctx.fillStyle = bold ? bc.cap : t.accent; ctx.fill();
+        ctx.font = mcFont(800, 26); ctx.fillStyle = bold ? bc.capInk : t.ink; ctx.fillText(String(i + 1), x + bw/2, y + 9.5); ctx.textAlign = "left";
+      } };
+  } else {
+    const rows = mcRows(p, s, kind), room = H - 170 - 200 - hh - (th ? 60 + th : 0) - 90 - 2*pad, gap = 18;
+    const rh = Math.max(70, Math.min(104, (room - gap*(rows.length - 1)) / Math.max(1, rows.length)));
+    bodyH = rows.length*(rh + gap) - gap + 2*pad;
+    drawBody = y0 => rows.forEach((r, i) => {
+      const x0 = M + pad, w = cw - 2*pad, y = y0 + pad + i*(rh + gap), cy = y + rh/2;
+      rr(ctx, x0, y, w, rh, rh/2);
+      if (bold){ ctx.fillStyle = bc.pill; ctx.fill(); } else { ctx.fillStyle = hexA(ink, .08); ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = hexA(ink, .34); ctx.stroke(); }
+      let x = x0;
+      ctx.font = mcFont(800, rh*.3); const capW = Math.max(rh*1.05, ctx.measureText(r.cap).width + 44);
+      if (r.cap){
+        if (bold){ ctx.save(); rr(ctx, x0, y, w, rh, rh/2); ctx.clip(); ctx.fillStyle = bc.cap; ctx.fillRect(x0, y, capW, rh); ctx.restore(); }
+        else { rr(ctx, x0 + 12, y + 12, capW - 24, rh - 24, (rh - 24)/2); ctx.fillStyle = t.accent; ctx.fill(); }
+        ctx.fillStyle = bold ? bc.capInk : t.ink; ctx.textAlign = "center"; ctx.fillText(r.cap, x0 + capW/2, cy + rh*.11); ctx.textAlign = "left"; x += capW + 22;
+      } else x += 34;
+      const tc = bold ? bc.txt : ink, lc = bold ? bc.txt : t.hi;
+      if (r.lead){ ctx.font = mcFont(900, rh*.4); ctx.fillStyle = lc; ctx.fillText(r.lead, x, cy + rh*.14); x += ctx.measureText("W").width + 10; }
+      let fs = rh*.36; ctx.font = mcFont(bold ? 700 : 600, fs); const room2 = x0 + w - 30 - x, tw = ctx.measureText(r.text).width; if (tw > room2){ fs *= room2/tw; ctx.font = mcFont(bold ? 700 : 600, fs); }
+      ctx.fillStyle = tc; ctx.fillText(r.text, x, cy + fs*.36);
+    });
+  }
+  const total = hh + (hh ? 70 : 0) + bodyH + (th ? 56 + th : 0), y = Math.max(200, (H - total)/2 - 10);
+  if (head.length) drawStack(ctx, head, y, "center", W/2, t, !!img);
+  const by = y + hh + (hh ? 70 : 0);
+  if (bold){ rr(ctx, M, by, cw, bodyH, 36); ctx.fillStyle = bc.panel; ctx.fill(); if (by + bodyH > H - 130) LIGHT.bottom = bc.panel; }
+  drawBody(by);
+  if (tail.length) drawStack(ctx, tail, by + bodyH + 56, "center", W/2, t, !!img);
+  if (kind === "answers" && s.handle && by + bodyH + (th ? 56 + th : 0) < H - SAFE_B - 70){ ctx.font = mcFont(700, 28); ctx.fillStyle = t.hi; spaced(ctx, s.handle, W/2, H - SAFE_B - 20, 2, "center"); }
+}
+/* speech card: every slide of the quiz inside one big cream speech bubble on the day's colour, with faint
+   squiggles behind and two question-mark bubbles on its corner; options are filled pills with their letter
+   in a circle beside them */
+function mcSpeech(ctx, c, kind){
+  const {p, s, t, ink, sc, cw, img, T0} = c, card = s.paper || "#FBF5EF", cInk = "#1B1D26";
+  const acc = readable([T0.accent, mix(T0.accent, cInk, .25), T0.base], card, 3), accInk = inkFor(acc), soft = mix(acc, card, .5);
+  const hi = readable([T0.hi, acc], card, 2.4), tt = {...t, hi, box: hi};
+  if (!img){   // faint squiggles behind the card
+    ctx.save(); ctx.lineWidth = 46; ctx.lineCap = "round"; ctx.strokeStyle = hexA(ink, .05);
+    ctx.beginPath(); ctx.moveTo(-60, 300); ctx.bezierCurveTo(160, 140, 260, 460, 470, 300); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(700, 1440); ctx.bezierCurveTo(820, 1200, 1060, 1380, 1160, 1150); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-40, 1180); ctx.bezierCurveTo(120, 1060, 40, 960, 190, 900); ctx.stroke(); ctx.restore();
+  }
+  const x = M - 30, w = cw + 60, pad = 70, iw = w - 2*pad, qImg = !kind && !s.textOnly ? getImg(s.img) : null;
+  const big = (text, size) => ({k:"rich", text, size, weight:900, maxW:iw, lh:.95, fam:"sans", upper:true, color:acc, gap:0});
+  const words = (text, size, weight, gap) => ({...headItem(s, text, size, weight, iw, gap), color: cInk});
+  let k = sc, items, extra, r = 0;
+  const build = () => {
+    items = []; extra = null;
+    if (kind === "title"){
+      const a = String(s.tag || "").trim(), b = String(s.tag2 || "").trim() || "Quiz time!";
+      if (a) items.push({...words(a, 46*k, 700, 0), color: hexA(cInk, .72)});
+      items.push({...big(b, 150*k), gap: a ? 14 : 0});
+      if (s.headline) items.push(words(s.headline, 50*k, 600, 40));
+      if (s.sub) items.push({k:"rich", text:s.sub, size:30*k, weight:500, maxW:iw, lh:1.22, color:hexA(cInk, .7), gap:22});
+    } else if (kind === "answers" || kind === "reveal" || kind === "score"){
+      if (s.headline) items.push({...words(s.headline, 62*k, 800, 0)});
+      const rows = kind === "answers" ? null : mcRows(p, s, kind), n = Math.max(1, mcQs(p).length);
+      if (kind === "answers"){
+        const per = n <= 5 ? n : Math.ceil(n/2), nr = Math.ceil(n/per), bw = Math.min(130*k, (iw - (per - 1)*22)/per), bh = bw*1.1;
+        extra = {h: nr*bh + (nr - 1)*56 + 28, draw(y){ for (let i = 0; i < n; i++){
+          const row = Math.floor(i/per), inRow = Math.min(per, n - row*per), bx = W/2 - (inRow*bw + (inRow - 1)*22)/2 + (i - row*per)*(bw + 22), by = y + 28 + row*(bh + 56);
+          rr(ctx, bx, by, bw, bh, 22); ctx.fillStyle = mix(acc, card, .86); ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = soft; ctx.stroke();
+          ctx.font = mcFont(800, bw*.4); ctx.fillStyle = soft; ctx.textAlign = "center"; ctx.fillText("?", bx + bw/2, by + bh/2 + bw*.15);
+          ctx.beginPath(); ctx.arc(bx + bw/2, by, 26, 0, Math.PI*2); ctx.fillStyle = acc; ctx.fill(); ctx.font = mcFont(800, 26); ctx.fillStyle = accInk; ctx.fillText(String(i + 1), bx + bw/2, by + 9.5); ctx.textAlign = "left";
+        } }};
+      } else {
+        const rh = 98*k, gap = 20*k;
+        extra = {h: rows.length*(rh + gap) - gap + 10, draw(y){ rows.forEach((rw, i) => {
+          const ry = y + 10 + i*(rh + gap), cr = rh*.42; ctx.font = mcFont(800, rh*.32); const capW = rw.cap.length > 2 ? ctx.measureText(rw.cap).width + 40 : 2*cr;
+          rr(ctx, x + pad, ry + rh/2 - cr, capW, 2*cr, cr); ctx.fillStyle = soft; ctx.fill();
+          ctx.fillStyle = inkFor(soft); ctx.textAlign = "center"; ctx.fillText(rw.cap, x + pad + capW/2, ry + rh/2 + rh*.11); ctx.textAlign = "left";
+          const px = x + pad + capW + 20, pw = x + w - pad - px; rr(ctx, px, ry, pw, rh, 20); ctx.fillStyle = acc; ctx.fill();
+          let fs = rh*.4, label = (rw.lead ? rw.lead + "  " : "") + rw.text; ctx.font = mcFont(700, fs); const tw = ctx.measureText(label).width; if (tw > pw - 56){ fs *= (pw - 56)/tw; ctx.font = mcFont(700, fs); }
+          ctx.fillStyle = accInk; ctx.fillText(label, px + 28, ry + rh/2 + fs*.36);
+        }); }};
+      }
+      if (s.sub && kind !== "answers") items.push({k:"rich", text:s.sub, size:30*k, weight:500, maxW:iw, lh:1.22, color:hexA(cInk, .7), gap:0, after:true});
+    } else {
+      r = qImg ? 100*k : 0;
+      items.push(big(mcLabel(p, s), 86*k));
+      if (s.headline) items.push(words(s.headline, 56*k, 600, 34));
+      const opts = mcOpts(s), rh = 104*k, gap = 20*k;
+      if (opts.length) extra = {h: opts.length*(rh + gap) - gap + 10, draw(y){ opts.forEach((o, i) => {
+        const ry = y + 10 + i*(rh + gap), cr = rh*.42;
+        ctx.beginPath(); ctx.arc(x + pad + cr, ry + rh/2, cr, 0, Math.PI*2); ctx.fillStyle = soft; ctx.fill();
+        ctx.font = mcFont(700, rh*.42); ctx.fillStyle = inkFor(soft); ctx.textAlign = "center"; ctx.fillText("abcd"[i], x + pad + cr, ry + rh/2 + rh*.13); ctx.textAlign = "left";
+        const px = x + pad + 2*cr + 22, pw = x + w - pad - px; rr(ctx, px, ry, pw, rh, 20); ctx.fillStyle = acc; ctx.fill();
+        const L = layoutRich(ctx, o, 44*k, 600, pw - 56, 1, "sans", 0, false); drawRich(ctx, L, ry + (rh - L.h)/2, "left", px + 28, accInk, accInk, accInk);
+      }); }};
+      if (s.sub) items.push({k:"rich", text:s.sub, size:28*k, weight:500, maxW:iw, lh:1.2, color:hexA(cInk, .7), gap:0, after:true});
+    }
+  };
+  const height = () => {
+    const pre = items.filter(i => !i.after), post = items.filter(i => i.after);
+    return {pre, post, h: (r ? 2*r + 30 : 0) + (pre.length ? stackHeight(ctx, pre.map((it, i) => i ? it : {...it, gap: 0})) : 0) + (extra ? 44 + extra.h : 0) + (post.length ? 34 + stackHeight(ctx, post) : 0)};
+  };
+  build(); let m = height();
+  while (m.h + 2*pad > H - 190 - 170 && k > sc*.55){ k *= .94; build(); m = height(); }
+  const ch = m.h + 2*pad, y0 = Math.max(200, (H - 60 - ch)/2 + 20);
+  // the card, its tail and the question-mark bubbles
+  ctx.save(); ctx.shadowColor = "rgba(0,0,0,.25)"; ctx.shadowBlur = 50; ctx.shadowOffsetY = 18;
+  rr(ctx, x, y0, w, ch, 70); ctx.fillStyle = card; ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x + w*.62, y0 + ch - 4); ctx.lineTo(x + w*.76, y0 + ch - 4); ctx.lineTo(x + w*.66, y0 + ch + 70); ctx.closePath(); ctx.fill(); ctx.restore();
+  const qb = (bx, by, sz, fill, deg) => turned(ctx, bx + sz/2, by + sz/2, deg, () => { speech(ctx, bx, by, sz, sz*.9, sz*.2, fill, -1); ctx.font = mcFont(900, sz*.62); ctx.fillStyle = inkFor(fill); ctx.textAlign = "center"; ctx.fillText("?", bx + sz/2, by + sz*.66); ctx.textAlign = "left"; });
+  qb(x + w - 70, y0 - 40, 96, t.hi, 8); qb(x + w - 150, y0 - 70, 118, acc, -6);
+  let y = y0 + pad;
+  if (r){ const cx = W/2, cy = y + r; ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI*2); ctx.clip(); drawCover(ctx, qImg, cx - r, cy - r, 2*r, 2*r, s.fx, s.fy, s.zoom, bwOf(p, s), rtOf(s, 1)); ctx.restore();
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI*2); ctx.lineWidth = 7; ctx.strokeStyle = acc; ctx.stroke(); y += 2*r + 30; }
+  if (m.pre.length){ const pre = m.pre.map((it, i) => i ? it : {...it, gap: 0}); drawStack(ctx, pre, y, "center", W/2, tt, false); y += stackHeight(ctx, pre); }
+  if (extra){ y += 44; extra.draw(y); y += extra.h; }
+  if (m.post.length){ y += 34; drawStack(ctx, m.post, y, "center", W/2, tt, false); }
+  if (y0 + ch + 70 > H - 130) LIGHT.bottom = card;
+  if (kind === "answers" && s.handle){ ctx.font = mcFont(700, 28); ctx.fillStyle = t.hi; spaced(ctx, s.handle, W/2, Math.min(H - 60, y0 + ch + 130), 2, "center"); }
+}
 /* ---------- slide templates (Joseph, 2026-12-01) ----------
    slide.design picks a shape for the slide's layout (unset = the classic look); slide.tone colours the
    main (or top) panel and slide.tone2 the bottom one: unset = the day's dark base, "light" = slide.paper
@@ -1373,6 +1747,10 @@ const DESIGNS = {
           ["white", "White page", {tone:"light"}]],
   cta:   [["classic", "Classic", {}], ["white", "White page", {tone:"light"}], ["colour", "Day colour", {tone:"accent"}]],
   quiz:  [["classic", "Classic", {}], ["white", "White page", {tone:"light"}], ["colour", "Day colour", {tone:"accent"}]],
+  trivia:[["classic", "Quiz bubbles", {}], ["white", "Bubbles, white", {tone:"light"}], ["panel", "Bold panel", {design:"panel"}],
+          ["panelColour", "Bold panel, day colour", {design:"panel", tone:"accent"}], ["speech", "Speech card", {design:"speech"}],
+          ["speechColour", "Speech card, day colour", {design:"speech", tone:"accent"}], ["tilt", "Tilted card", {design:"tilt"}],
+          ["tiltWhite", "Tilted card, white", {design:"tilt", tone:"light"}]],
   dodont:[["classic", "Classic", {}], ["white", "White page", {tone:"light"}], ["colour", "Day colour", {tone:"accent"}]],
   paper: [["classic", "Spiral", {}], ["scallop", "Scalloped", {design:"scallop"}], ["colour", "Spiral, day colour", {tone:"accent"}],
           ["scallopColour", "Scalloped, day colour", {design:"scallop", tone:"accent"}]],
@@ -1380,7 +1758,7 @@ const DESIGNS = {
           ["lockColour", "Lock screen, day colour", {design:"lock", tone:"accent"}]]
 };
 const DESIGN_KEYS = ["design", "tone", "tone2"];
-const SHAPES = {split:["diag", "wave", "cards", "chat"], photo:["card", "circle", "arch", "blob", "quote", "frame"], step:["badge", "outline"], cta:[], quiz:[], dodont:[], paper:["scallop"], chat:["lock"]};
+const SHAPES = {split:["diag", "wave", "cards", "chat"], photo:["card", "circle", "arch", "blob", "quote", "frame"], step:["badge", "outline"], cta:[], quiz:[], trivia:["tilt", "panel", "speech"], dodont:[], paper:["scallop"], chat:["lock"]};
 const shapeOf = s => (SHAPES[s.layout] || []).includes(s.design) ? s.design : null;
 // reel covers and Unbroken's pill / bar covers (slide.tpl) keep their own styles
 const designed = s => !IS_REEL && !s.tpl && !!(shapeOf(s) || s.tone || (s.layout === "split" && s.tone2));
@@ -1424,13 +1802,13 @@ function drawDesigned(ctx, p, s, t){
   if (s.layout === "split") return drawSplitDesign(ctx, p, s, t, sh);
   const fill = toneFill(s, t, s.tone), P = fill ? panelOf(s, t, fill) : null;
   const img = s.textOnly ? null : getImg(s.img);
-  const own = {step:drawStepLayout, cta:drawCtaLayout, quiz:drawQuizLayout, dodont:drawDoDontLayout, paper:drawPaperLayout, chat:drawChatLayout}[s.layout];
+  const own = {step:drawStepLayout, cta:drawCtaLayout, quiz:drawQuizLayout, trivia:drawTriviaLayout, dodont:drawDoDontLayout, paper:drawPaperLayout, chat:drawChatLayout}[s.layout];
   if (own){
     // the layout on the chosen colour; the step number's badge / outline, the paper's top and the lock screen
     // are picked inside the layout
     onPanel(P, () => own(ctx, p, P ? {...P.s, topFade: 0} : s, P ? P.t : t));
     if (P && !img){ LIGHT.pill = P.pill; if (P.light) LIGHT.top = P.ink; }
-    if (P) LIGHT.bottom = fill;
+    if (P && !LIGHT.bottom) LIGHT.bottom = fill;   // unless the layout put something of its own under the arrow
     return;
   }
   if (!sh || sh === "frame"){
@@ -1810,7 +2188,7 @@ function drawSlide(ctx, p, s, i, n){
   if (p.format === "quote"){ drawQuoteCard(ctx, p, s, t); ctx.restore(); return; }
   TXT = {s, key: "text"}; LIGHT = {}; PANEL = null;
   if (designed(s)) drawDesigned(ctx, p, s, t); else
-  ({split:drawSplitLayout, step:drawStepLayout, cta:drawCtaLayout, quiz:drawQuizLayout, dodont:drawDoDontLayout, paper:drawPaperLayout, chat:drawChatLayout}[s.layout] || drawPhotoLayout)(ctx, p, s, t);
+  ({split:drawSplitLayout, step:drawStepLayout, cta:drawCtaLayout, quiz:drawQuizLayout, trivia:drawTriviaLayout, dodont:drawDoDontLayout, paper:drawPaperLayout, chat:drawChatLayout}[s.layout] || drawPhotoLayout)(ctx, p, s, t);
   shadowOn(ctx, false);
   if (s.frame) drawFrame(ctx, s, t);
   drawOverlays(ctx, p, s);
@@ -2443,7 +2821,7 @@ function inspSlide(){
   if (!reel && DESIGNS[L]) parts.push(designSection(p, s, L));
   const anyPhoto = hasPhoto(s);
   parts.push(`<section class="grp"><h3>${L === "split" ? "Photos" : "Photo"}</h3>
-    ${L === "split" ? picker(p, s, "img", "Top still") + picker(p, s, "img2", "Bottom still") : picker(p, s, "img", L === "step" ? "Background photo (faded)" : L === "cta" || ["quiz", "dodont", "paper", "chat"].includes(L) ? "Background photo (darkened)" : "Photo")}
+    ${L === "split" ? picker(p, s, "img", "Top still") + picker(p, s, "img2", "Bottom still") : picker(p, s, "img", L === "step" ? "Background photo (faded)" : L === "trivia" && !s.mc ? "Photo (in a circle above the question)" : L === "cta" || ["quiz", "trivia", "dodont", "paper", "chat"].includes(L) ? "Background photo (darkened)" : "Photo")}
     ${anyPhoto ? `<div><span class="help">Black &amp; white</span> ${seg("bw", [["auto", "Day default"], ["on", "On"], ["off", "Off"]], s.bw === true ? "on" : s.bw === false ? "off" : "auto")}</div>
     ${L === "split" ? `<span class="help"><b>Top still</b></span>` : ""}
     ${slider("Fade", "fade", s.fade ?? 1, 0, 2, .01)}
@@ -2470,7 +2848,7 @@ function inspSlide(){
     ${(s.bgImg || p.bgImg) ? slider("Darken", "bgDim", s.bgDim ?? p.bgDim ?? .55, 0, 1, .01) : ""}
     <p class="help">Shows wherever the slide has no photo. To use one image on every slide, set it in Post → Background image.</p>
   </section>`);
-  if (L === "photo" || L === "step" || L === "paper"){
+  if (L === "photo" || L === "step" || L === "paper" || L === "trivia"){
     const bf = s.badgeColor || themeOf(p).accent;
     parts.push(`<section class="grp"><h3>Badge</h3>
       ${field("Badge text", "badge", s.badge, {ph:"e.g. Exclusive"})}
@@ -2511,6 +2889,37 @@ function inspSlide(){
     }
     txt.push(`<div class="row2">${field("Option A", "optA", s.optA || "", {ph:quizOpt(p, {}, "optA")})}${field("Option B", "optB", s.optB || "", {ph:quizOpt(p, {}, "optB")})}</div>`);
     txt.push(`<p class="help">Leave the options empty for True and False. A slide with no options of its own uses the first ones typed in this post.</p>`);
+  } else if (L === "trivia"){
+    const kind = s.mc || "", qn = mcQs(p).findIndex(x => x.id === s.id) + 1 || 1, ub = ubStudio();
+    txt.push(`<div><span class="help">This slide is the</span> ${seg("mc", MC_KINDS, kind)}</div>`);
+    if (kind === "title"){
+      txt.push(`<div class="swatches"><span class="help">Series</span>${MC_PRESETS.filter(x => x.ub === ub).map(x => `<button type="button" class="btn sm" data-act="mc-preset" data-v="${x.key}">${esc(x.name)}</button>`).join("")}</div>`);
+      txt.push(`<div class="row2">${field("First part", "tag", s.tag, {ph:"e.g. Konnected"})}${field("Big part", "tag2", s.tag2, {ph:"e.g. Trivia!"})}</div>`);
+      txt.push(field("Topic under it", "headline", s.headline, {area:true, count:true, fmt:true}));
+      txt.push(field("Small line", "sub", s.sub, {area:true, rows:2, fmt:true}));
+    } else if (kind === "answers"){
+      txt.push(field("Ask", "headline", s.headline, {area:true, count:true, fmt:true}));
+      txt.push(field("Small line", "sub", s.sub, {area:true, rows:2, fmt:true}));
+      txt.push(field("Handle", "handle", s.handle, {ph:"@konnectedminds"}));
+      txt.push(`<p class="help">One numbered box for each question slide in this post (${mcQs(p).length} now).</p>`);
+    } else if (kind === "reveal"){
+      txt.push(field("Heading", "headline", s.headline, {area:true, count:true, fmt:true}));
+      txt.push(field("Small line", "sub", s.sub, {area:true, rows:2, fmt:true}));
+      txt.push(`<p class="help">Lists each question's right answer, as picked on its slide. Put it last, or post it the next day.</p>`);
+    } else if (kind === "score"){
+      txt.push(field("Heading", "headline", s.headline, {area:true, count:true, fmt:true}));
+      txt.push(field("Score bands", "opts", s.opts, {area:true, rows:4, ph:"8-10: Soulmates\n5-7: Getting there\n0-4: Time for a date night"}));
+      txt.push(field("Small line", "sub", s.sub, {area:true, rows:2, fmt:true}));
+      txt.push(`<p class="help">One band per line: the score, a colon, then what it means.</p>`);
+    } else {
+      const n = mcOpts(s).length;
+      txt.push(field("Label", "tag", s.tag, {ph:`Question ${qn}`}));
+      txt.push(field("Question", "headline", s.headline, {area:true, count:true, fmt:true}));
+      txt.push(field("Options (one per line, up to 4)", "opts", s.opts, {area:true, rows:4, fmt:true}));
+      txt.push(`<div><span class="help">Right answer (shown only on the Answers reveal)</span> ${seg("ans", [["", "Not set"], ...["A", "B", "C", "D"].slice(0, Math.max(2, n)).map(l => [l, l])], s.ans || "")}</div>`);
+      txt.push(field("Small line under it", "sub", s.sub, {area:true, rows:2, fmt:true}));
+      txt.push(`<p class="help">Points go in the Badge (e.g. ₵500). A photo shows in a circle above the question, for "Guess the guest".</p>`);
+    }
   } else if (L === "dodont"){
     txt.push(field("Don’t word", "tag", s.tag, {ph:"Don’t"}));
     txt.push(field("Don’t line", "headline", s.headline, {area:true, count:true, fmt:true}));
@@ -3180,7 +3589,7 @@ function wire(){
     }
     if (e.target.closest("#addSlideBtn")){
       const layout = $("#addLayout").value;
-      const s = S({layout, headline: layout === "cta" ? DAYS[p.day].cta : layout === "split" ? "Top text" : layout === "quiz" ? "Write a statement people can answer true or false." : layout === "dodont" ? "What not to do, in one line." : layout === "paper" ? "The *one line* people should remember." : layout === "chat" ? "Her: Did you pay the light bill?\nHim: I thought you did\nHer: So who has been paying it?" : "New slide text", text2: layout === "split" ? "Bottom text" : layout === "dodont" ? "What to do instead, in one line." : "", tag: layout === "step" ? "Step" : "", num: layout === "step" ? String(p.slides.filter(x => x.layout === "step").length + 1) : ""});
+      const s = S({layout, headline: layout === "cta" ? DAYS[p.day].cta : layout === "split" ? "Top text" : layout === "quiz" ? "Write a statement people can answer true or false." : layout === "trivia" ? "Write the *question* here?" : layout === "dodont" ? "What not to do, in one line." : layout === "paper" ? "The *one line* people should remember." : layout === "chat" ? "Her: Did you pay the light bill?\nHim: I thought you did\nHer: So who has been paying it?" : "New slide text", text2: layout === "split" ? "Bottom text" : layout === "dodont" ? "What to do instead, in one line." : "", tag: layout === "step" ? "Step" : "", num: layout === "step" ? String(p.slides.filter(x => x.layout === "step").length + 1) : ""});
       const at = p.slides.length && p.slides[p.slides.length - 1].layout === "cta" && layout !== "cta" ? p.slides.length - 1 : p.slides.length;
       p.slides.splice(at, 0, s); state.slideIdx = at; renderStage(); renderInspector(); touch(p.id); return;
     }
@@ -3341,6 +3750,14 @@ function wire(){
       else s[key] = v;
       if (key === "layout" && v === "step" && !s.num) { s.num = "1"; s.tag = s.tag || "Step"; }
       if (key === "layout" && v === "quiz" && s.tag === "Step") s.tag = "";
+      if (key === "layout" && v === "trivia"){ if (s.tag === "Step") s.tag = ""; if (!s.opts) s.opts = "Option one\nOption two\nOption three\nOption four"; }
+      if (key === "mc"){
+        const blank = /^(|Write the \*question\* here\?|Comment your answers \*in order\*\.|The answers|How did you \*score\*\?)$/.test(String(s.headline || "").trim());
+        const fresh = {"": "Write the *question* here?", title: "", answers: "Comment your answers *in order*.", reveal: "The answers", score: "How did you *score*?"};
+        if (blank && v in fresh) s.headline = fresh[v];
+        if (v === "answers" && !s.sub) s.sub = "Like this: 1B, 2D, 3A";
+        if (v === "score" && /^(|Option one\nOption two\nOption three\nOption four)$/.test(s.opts || "")) s.opts = "5: Champion\n3-4: Not bad at all\n0-2: Time to listen again";
+      }
       if (key === "quiz" && v === "answers" && /^(|Write a statement people can answer true or false\.)$/.test(String(s.headline || "").trim())) s.headline = "Type your answers *in order* in the comments.";
       renderInspector(); renderStage(); touch(p.id); return;
     }
@@ -3381,6 +3798,12 @@ function wire(){
     if (act === "set-color"){ s[a.dataset.key] = a.dataset.c || null; renderInspector(); scheduleRender(true); touch(p.id); return; }
     if (act === "qtpl"){ s.qTheme = a.dataset.v; s.textColor = null; if (QUOTE_STYLE === "kmp"){ s.fadeColor = null; s.boxColor = null; } renderInspector(); scheduleRender(true); touch(p.id); return; }
     if (act === "tpl"){ Object.assign(s, clone(REEL_TPLS[a.dataset.v].look), {tpl: a.dataset.v}); renderInspector(); scheduleRender(true); touch(p.id); return; }
+    if (act === "mc-preset"){
+      // a quiz series: its name on the title slide and its look on this slide
+      const P = MC_PRESETS.find(x => x.key === a.dataset.v); if (!P) return;
+      Object.assign(s, {tag: P.set.tag, tag2: P.set.tag2, design: P.set.design}); if (s.tpl) s.tpl = null;
+      renderInspector(); scheduleRender(true); touch(p.id); return;
+    }
     if (act === "design"){
       // a slide template sets only its shape and panel colours (and alignment for the left-set ones)
       const T = (DESIGNS[s.layout] || []).find(d => d[0] === a.dataset.v); if (!T) return;
