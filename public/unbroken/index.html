@@ -3768,6 +3768,8 @@ function wire(){
     if (window.KH && !KH.canCreate(format)){ toast(`Your role can't start ${format === "reel" ? "reel covers" : "carousels"}.`); return; }
     const slides = templateFor(day, format), look = state.presets[format === "carousel" ? day : format];
     if (look) slides.forEach(x => Object.assign(x, clone(look)));
+    // carousels show no pillar label: the pillar stays in the post's data for the team (Joseph, 2026-12-01)
+    if (format === "carousel") slides.forEach(x => { x.hideLabel = true; });
     state.posts.set(id, normPost(id, {title: `${format === "carousel" ? DAYS[day].pillar : FORMAT_NAME[format]} · ${fmtDate(date)}`, format, date, day, status:"draft", slides, showCounter: format === "carousel" && day === "wed"}));
     $("#newForm").hidden = true; $("#newPostBtn").setAttribute("aria-expanded", "false");
     openPost(id); touch(id, true);
@@ -3792,6 +3794,7 @@ function wire(){
     if (e.target.closest("#addSlideBtn")){
       const layout = $("#addLayout").value;
       const s = S({layout, headline: layout === "cta" ? DAYS[p.day].cta : layout === "split" ? "Top text" : layout === "quiz" ? "Write a statement people can answer true or false." : layout === "trivia" ? "Write the *question* here?" : layout === "dodont" ? "What not to do, in one line." : layout === "paper" ? "The *one line* people should remember." : layout === "chat" ? "Her: Did you pay the light bill?\nHim: I thought you did\nHer: So who has been paying it?" : "New slide text", text2: layout === "split" ? "Bottom text" : layout === "dodont" ? "What to do instead, in one line." : "", tag: layout === "step" ? "Step" : "", num: layout === "step" ? String(p.slides.filter(x => x.layout === "step").length + 1) : ""});
+      s.hideLabel = !p.slides.length || p.slides.every(x => x.hideLabel);   // a new slide follows the post: no label unless the post shows it
       const at = p.slides.length && p.slides[p.slides.length - 1].layout === "cta" && layout !== "cta" ? p.slides.length - 1 : p.slides.length;
       p.slides.splice(at, 0, s); state.slideIdx = at; renderStage(); renderInspector(); touch(p.id); return;
     }
@@ -4202,6 +4205,7 @@ function khDraft(item, v){
     const w = {}; KH_WORDS.forEach(k => { if (c[k] !== undefined && c[k] !== null) w[k] = clone(c[k]); });
     const sl = base ? S({...clone(base), ...w, id: uid()}) : S(w);
     if (look) Object.assign(sl, clone(look));
+    if (format === "carousel") sl.hideLabel = true;   // no pillar label on carousels (Joseph, 2026-12-01)
     return sl;
   });
   return normPost("desk", {title: v.title || `${format === "carousel" ? DAYS[day].pillar : FORMAT_NAME[format]} · ${fmtDate(item.date)}`,
