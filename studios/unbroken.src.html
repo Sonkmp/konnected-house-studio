@@ -390,7 +390,7 @@ const DAYS = {
   sun:{short:"Sun", name:"Sunday",    pillar:"The Big Question",    accent:"#C9060D", hi:"#C9060D", base:"#0D0D0D", cta:WATCH}
 };
 const DAY_ORDER = ["mon","tue","wed","thu","fri","sat","sun"];
-const LAYOUTS = {photo:"Photo + text", split:"Two stills", step:"Big number", cta:"Closing CTA"};
+const LAYOUTS = {photo:"Photo + text", split:"Two stills", step:"Big number", quiz:"True or false", cta:"Closing CTA"};
 const STATUS = {draft:"Draft", ready:"Ready", posted:"Posted"};
 
 /* ---------- small utils ---------- */
@@ -1068,6 +1068,110 @@ function drawSplitLayout(ctx, p, s, t){
   drawHalf(ctx, p, s, t, 1); drawHalf(ctx, p, s, t, 2);
   ctx.fillStyle = t.base; ctx.fillRect(0, H/2 - 3, W, 6);
 }
+/* ---------- True or false (Joseph, 2026-12-01) ----------
+   layout "quiz". slide.quiz = "title": the big TRUE OR FALSE? with the topic under it; unset: a question,
+   the statement on a glass card over a card with the two options; "answers": the closing ask, one numbered
+   box per question so people type their answers in order in the comments. optA / optB rename the options
+   (Myth / Fact, say); a slide without its own takes them from the first slide in the post that has them. */
+const QUIZ_KINDS = [["title", "Title"], ["", "Question"], ["answers", "Answers ask"]];
+const quizQs = p => p.slides.filter(x => x.layout === "quiz" && !x.quiz);
+const quizOpt = (p, s, k) => String(s[k] || (p.slides.find(x => x.layout === "quiz" && x[k]) || {})[k] || (k === "optA" ? "True" : "False")).trim();
+const readable = (cs, bg, min) => cs.find(c => contrast(c, bg) >= min) || inkFor(bg);
+function drawQuizLayout(ctx, p, s, t){
+  const img = s.textOnly ? null : getImg(s.img);
+  drawBase(ctx, t);
+  // a photo sits behind the cards, darkened (the Fade slider: 100% = 60%, the most is 92%)
+  if (img){ drawCover(ctx, img, 0, 0, W, H, s.fx, s.fy, s.zoom, bwOf(p, s), rtOf(s, 1)); ctx.fillStyle = hexA(t.fade, Math.min(.92, .6*(s.fade ?? 1))); ctx.fillRect(0, 0, W, H); }
+  const T0 = themeOf(p), ink = s.textColor || "#FFFFFF", sc = s.scale || 1, cw = W - 2*M;
+  // the options card is white (the day's dark base on a white page); its letters and tabs take a colour that reads on it
+  const card = PANEL && PANEL.light ? T0.base : "#FFFFFF", mark = readable([T0.accent, T0.base], card, 3);
+  const glass = (x, y, w, h, r) => { rr(ctx, x, y, w, h, r); ctx.fillStyle = hexA(ink, .08); ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = hexA(ink, .34); ctx.stroke(); };
+  const A = quizOpt(p, s, "optA"), B = quizOpt(p, s, "optB");
+  shadowOn(ctx, false);
+  if (s.quiz === "title"){
+    let big = 236*sc; const w1 = A.toUpperCase(), w2 = B.toUpperCase() + "?";
+    ctx.font = `900 ${big}px Poppins, system-ui, sans-serif`;
+    big *= Math.min(1, cw / Math.max(ctx.measureText(w1).width, ctx.measureText(w2).width));
+    const items = [];
+    if (s.headline) items.push(headItem(s, s.headline, 54*sc, 700, cw - 40, 0));
+    if (s.sub) items.push({k:"rich", text:s.sub, size:30*sc, weight:500, maxW:cw - 80, lh:1.22*(s.lh||1), color:"rgba(255,255,255,.84)", gap:24});
+    if (s.coverArrow !== false) items.push({k:"arrow", gap:44});
+    if (items.length) items[0].gap = 0;
+    const cap = big*.72, gap = big*.36, wordsH = cap*2 + gap, below = items.length ? 96 + stackHeight(ctx, items) : 0;
+    const y = Math.max(190, (H - wordsH - below)/2 + 10), mid = y + cap + gap/2;
+    shadowOn(ctx, !!img); ctx.fillStyle = ink; ctx.textAlign = "center"; ctx.font = `900 ${Math.round(big)}px Poppins, system-ui, sans-serif`;
+    ctx.fillText(w1, W/2, y + cap); ctx.fillText(w2, W/2, y + wordsH);
+    shadowOn(ctx, false);
+    // the OR disc between the two words, ringed in the background colour
+    const r = Math.round(58*Math.min(1, big/236));
+    ctx.beginPath(); ctx.arc(W/2, mid, r, 0, Math.PI*2); ctx.fillStyle = t.accent; ctx.fill(); ctx.lineWidth = 10; ctx.strokeStyle = t.fade; ctx.stroke();
+    ctx.font = `800 ${Math.round(r*.74)}px Poppins, system-ui, sans-serif`; ctx.fillStyle = t.ink; ctx.fillText("OR", W/2, mid + r*.26);
+    ctx.textAlign = "left";
+    // three short sparks either side of the disc, bursting outward
+    ctx.font = `900 ${Math.round(big)}px Poppins, system-ui, sans-serif`;
+    const out = Math.min(W/2 - M/2 - 40, Math.max(ctx.measureText(w1).width, ctx.measureText(w2).width)/2 - 10);
+    ctx.lineWidth = 7; ctx.lineCap = "round"; ctx.strokeStyle = t.hi;
+    [-1, 1].forEach(sd => [-.75, 0, .75].forEach(a => {
+      const dx = Math.cos(a)*sd, dy = Math.sin(a), ox = W/2 + sd*(out - 30);
+      ctx.beginPath(); ctx.moveTo(ox + dx*30, mid + dy*30); ctx.lineTo(ox + dx*62, mid + dy*62); ctx.stroke();
+    }));
+    if (items.length) drawStack(ctx, items, y + wordsH + 96, "center", W/2, t, !!img);
+    return;
+  }
+  if (s.quiz === "answers"){
+    const n = Math.max(1, quizQs(p).length), per = n <= 6 ? n : Math.ceil(n/2), rows = Math.ceil(n/per);
+    const gx = 26, bw = Math.min(150, (cw - (per - 1)*gx) / per), bh = Math.round(bw*1.1), rowGap = 64;
+    const items = [];
+    if (s.headline) items.push(headItem(s, s.headline, 68*sc, 800, cw - 40, 0));
+    const after = [];
+    if (s.sub) after.push({k:"rich", text:s.sub, size:30*sc, weight:500, maxW:cw - 80, lh:1.22*(s.lh||1), color:"rgba(255,255,255,.84)", gap:0});
+    const hh = items.length ? stackHeight(ctx, items) : 0, boxes = rows*bh + (rows - 1)*rowGap + 30, ah = after.length ? stackHeight(ctx, after) : 0;
+    const total = hh + (hh ? 110 : 0) + boxes + (ah ? 70 + ah : 0);
+    const y = Math.max(200, (H - total)/2 - 10);
+    if (items.length) drawStack(ctx, items, y, "center", W/2, t, !!img);
+    const by = y + hh + (hh ? 110 : 0) + 30, tf = `${A[0] || "T"}/${B[0] || "F"}`.toUpperCase();
+    for (let i = 0; i < n; i++){
+      const row = Math.floor(i / per), inRow = Math.min(per, n - row*per), x0 = W/2 - (inRow*bw + (inRow - 1)*gx)/2;
+      const x = x0 + (i - row*per)*(bw + gx), yy = by + row*(bh + rowGap);
+      glass(x, yy, bw, bh, 26);
+      ctx.font = `800 ${Math.round(bw*.27)}px Poppins, system-ui, sans-serif`; ctx.fillStyle = hexA(ink, .32); ctx.textAlign = "center";
+      ctx.fillText(tf, x + bw/2, yy + bh/2 + bw*.14);
+      ctx.beginPath(); ctx.arc(x + bw/2, yy, 27, 0, Math.PI*2); ctx.fillStyle = t.accent; ctx.fill();
+      ctx.font = "800 26px Poppins, system-ui, sans-serif"; ctx.fillStyle = t.ink; ctx.fillText(String(i + 1), x + bw/2, yy + 9.5);
+      ctx.textAlign = "left";
+    }
+    if (after.length) drawStack(ctx, after, by + boxes - 30 + 70, "center", W/2, t, !!img);
+    if (s.handle){ ctx.font = "700 28px Poppins, system-ui, sans-serif"; ctx.fillStyle = t.hi; spaced(ctx, s.handle, W/2, H - SAFE_B - 20, 2, "center"); }
+    return;
+  }
+  // a question
+  const qn = quizQs(p).findIndex(x => x.id === s.id) + 1 || 1, label = (s.tag || `Question ${qn}`).toUpperCase(), pad = 60;
+  const q = s.headline ? [headItem(s, s.headline, 54*sc, 700, cw - 2*pad, 0)] : [];
+  const qh = q.length ? stackHeight(ctx, q) : 0, qH = Math.max(240, qh + 2*pad + 24);
+  const rowH = 136, oH = 30 + 24 + rowH*2 + 24, between = 104;
+  const hint = s.sub ? [{k:"rich", text:s.sub, size:28*sc, weight:500, maxW:cw, lh:1.2*(s.lh||1), color:"rgba(255,255,255,.84)", gap:0}] : [];
+  const hh = hint.length ? 64 + stackHeight(ctx, hint) : 0, total = 30 + qH + between + oH + hh;
+  const cy = Math.max(200, 180 + (H - 150 - 180 - total)/2) + 30;
+  glass(M, cy, cw, qH, 44);
+  if (q.length) drawStack(ctx, q, cy + (qH - qh)/2, "center", W/2, t, false);
+  drawPill(ctx, label, W - M - 44, cy - 30, {fill:card, color:mark, size:24, h:60, padX:30, sp:2.5, align:"right"});
+  const oy = cy + qH + between;
+  ctx.save(); ctx.shadowColor = "rgba(0,0,0,.28)"; ctx.shadowBlur = 44; ctx.shadowOffsetY = 14;
+  rr(ctx, M, oy, cw, oH, 44); ctx.fillStyle = card; ctx.fill(); ctx.restore();
+  drawPill(ctx, "OPTIONS", M + 44, oy - 30, {fill:mark, color:inkFor(mark), size:24, h:60, padX:30, sp:2.5});
+  const cardInk = inkFor(card);
+  [A, B].forEach((o, i) => {
+    const my = oy + 30 + 24 + rowH*(i + .5), cx = M + 64 + 40;
+    ctx.beginPath(); ctx.arc(cx, my, 40, 0, Math.PI*2); ctx.fillStyle = mark; ctx.fill();
+    ctx.font = "800 38px Poppins, system-ui, sans-serif"; ctx.fillStyle = inkFor(mark); ctx.textAlign = "center"; ctx.fillText(i ? "B" : "A", cx, my + 13.5);
+    ctx.textAlign = "left";
+    let fs = 46; ctx.font = `600 ${fs}px Poppins, system-ui, sans-serif`;
+    const room = M + cw - 64 - (cx + 40 + 36), ow = ctx.measureText(o).width; if (ow > room){ fs *= room / ow; ctx.font = `600 ${Math.round(fs)}px Poppins, system-ui, sans-serif`; }
+    ctx.fillStyle = cardInk; ctx.fillText(o, cx + 40 + 36, my + fs*.35);
+    if (!i){ ctx.beginPath(); ctx.moveTo(M + 64, oy + 54 + rowH); ctx.lineTo(M + cw - 64, oy + 54 + rowH); ctx.lineWidth = 2; ctx.strokeStyle = hexA(mark, .35); ctx.stroke(); }
+  });
+  if (hint.length) drawStack(ctx, hint, oy + oH + 64, "center", W/2, t, !!img);
+}
 /* ---------- slide templates (Joseph, 2026-12-01) ----------
    slide.design picks a shape for the slide's layout (unset = the classic look); slide.tone colours the
    main (or top) panel and slide.tone2 the bottom one: unset = the day's dark base, "light" = slide.paper
@@ -1083,10 +1187,11 @@ const DESIGNS = {
           ["quote", "Big quote", {design:"quote", align:"left"}], ["frame", "Frame", {design:"frame"}]],
   step:  [["classic", "Classic", {}], ["badge", "Number badge", {design:"badge"}], ["outline", "Outline number", {design:"outline"}],
           ["white", "White page", {tone:"light"}]],
-  cta:   [["classic", "Classic", {}], ["white", "White page", {tone:"light"}], ["colour", "Day colour", {tone:"accent"}]]
+  cta:   [["classic", "Classic", {}], ["white", "White page", {tone:"light"}], ["colour", "Day colour", {tone:"accent"}]],
+  quiz:  [["classic", "Classic", {}], ["white", "White page", {tone:"light"}], ["colour", "Day colour", {tone:"accent"}]]
 };
 const DESIGN_KEYS = ["design", "tone", "tone2"];
-const SHAPES = {split:["diag", "wave", "cards", "chat"], photo:["card", "circle", "arch", "blob", "quote", "frame"], step:["badge", "outline"], cta:[]};
+const SHAPES = {split:["diag", "wave", "cards", "chat"], photo:["card", "circle", "arch", "blob", "quote", "frame"], step:["badge", "outline"], cta:[], quiz:[]};
 const shapeOf = s => (SHAPES[s.layout] || []).includes(s.design) ? s.design : null;
 // reel covers and Unbroken's pill / bar covers (slide.tpl) keep their own styles
 const designed = s => !IS_REEL && !s.tpl && !!(shapeOf(s) || s.tone || (s.layout === "split" && s.tone2));
@@ -1130,9 +1235,9 @@ function drawDesigned(ctx, p, s, t){
   if (s.layout === "split") return drawSplitDesign(ctx, p, s, t, sh);
   const fill = toneFill(s, t, s.tone), P = fill ? panelOf(s, t, fill) : null;
   const img = s.textOnly ? null : getImg(s.img);
-  if (s.layout === "step" || s.layout === "cta"){
+  if (s.layout === "step" || s.layout === "cta" || s.layout === "quiz"){
     // the classic layout on the chosen colour; the step number's badge / outline is picked in drawStepLayout
-    onPanel(P, () => (s.layout === "step" ? drawStepLayout : drawCtaLayout)(ctx, p, P ? {...P.s, topFade: 0} : s, P ? P.t : t));
+    onPanel(P, () => ({step:drawStepLayout, cta:drawCtaLayout, quiz:drawQuizLayout}[s.layout])(ctx, p, P ? {...P.s, topFade: 0} : s, P ? P.t : t));
     if (P && !img){ LIGHT.pill = P.pill; if (P.light) LIGHT.top = P.ink; }
     if (P) LIGHT.bottom = fill;
     return;
@@ -1514,7 +1619,7 @@ function drawSlide(ctx, p, s, i, n){
   if (p.format === "quote"){ drawQuoteCard(ctx, p, s, t); ctx.restore(); return; }
   TXT = {s, key: "text"}; LIGHT = {}; PANEL = null;
   if (designed(s)) drawDesigned(ctx, p, s, t); else
-  ({split:drawSplitLayout, step:drawStepLayout, cta:drawCtaLayout}[s.layout] || drawPhotoLayout)(ctx, p, s, t);
+  ({split:drawSplitLayout, step:drawStepLayout, cta:drawCtaLayout, quiz:drawQuizLayout}[s.layout] || drawPhotoLayout)(ctx, p, s, t);
   shadowOn(ctx, false);
   if (s.frame) drawFrame(ctx, s, t);
   drawOverlays(ctx, p, s);
@@ -2146,7 +2251,7 @@ function inspSlide(){
   if (!reel && DESIGNS[L]) parts.push(designSection(p, s, L));
   const anyPhoto = hasPhoto(s);
   parts.push(`<section class="grp"><h3>${L === "split" ? "Photos" : "Photo"}</h3>
-    ${L === "split" ? picker(p, s, "img", "Top still") + picker(p, s, "img2", "Bottom still") : picker(p, s, "img", L === "step" ? "Background photo (faded)" : L === "cta" ? "Background photo (darkened)" : "Photo")}
+    ${L === "split" ? picker(p, s, "img", "Top still") + picker(p, s, "img2", "Bottom still") : picker(p, s, "img", L === "step" ? "Background photo (faded)" : L === "cta" || L === "quiz" ? "Background photo (darkened)" : "Photo")}
     ${anyPhoto ? `<div><span class="help">Black &amp; white</span> ${seg("bw", [["auto", "Day default"], ["on", "On"], ["off", "Off"]], s.bw === true ? "on" : s.bw === false ? "off" : "auto")}</div>
     ${L === "split" ? `<span class="help"><b>Top still</b></span>` : ""}
     ${slider("Fade", "fade", s.fade ?? 1, 0, 2, .01)}
@@ -2196,6 +2301,24 @@ function inspSlide(){
     txt.push(slider("Number opacity", "numAlpha", s.numAlpha ?? .22, 0, 1, .01) + slider("Number size", "numScale", s.numScale || 1, .4, 1.4, .01));
     txt.push(field("Step text", "headline", s.headline, {area:true, count:true, fmt:true}));
     txt.push(field("Small line", "sub", s.sub, {area:true, rows:2, fmt:true}));
+  } else if (L === "quiz"){
+    const kind = s.quiz || "", qn = quizQs(p).findIndex(x => x.id === s.id) + 1 || 1;
+    txt.push(`<div><span class="help">This slide is the</span> ${seg("quiz", QUIZ_KINDS, kind)}</div>`);
+    if (kind === "title"){
+      txt.push(field("Topic under the title", "headline", s.headline, {area:true, count:true, fmt:true}));
+      txt.push(field("Small line", "sub", s.sub, {area:true, rows:2, fmt:true}));
+    } else if (kind === "answers"){
+      txt.push(field("Ask", "headline", s.headline, {area:true, count:true, fmt:true}));
+      txt.push(field("Small line", "sub", s.sub, {area:true, rows:2, fmt:true}));
+      txt.push(field("Handle", "handle", s.handle, {ph:"@konnectedminds"}));
+      txt.push(`<p class="help">One numbered box for each question slide in this post (${quizQs(p).length} now).</p>`);
+    } else {
+      txt.push(field("Label", "tag", s.tag, {ph:`Question ${qn}`}));
+      txt.push(field("Statement", "headline", s.headline, {area:true, count:true, fmt:true}));
+      txt.push(field("Small line under the options", "sub", s.sub, {area:true, rows:2, fmt:true}));
+    }
+    txt.push(`<div class="row2">${field("Option A", "optA", s.optA || "", {ph:quizOpt(p, {}, "optA")})}${field("Option B", "optB", s.optB || "", {ph:quizOpt(p, {}, "optB")})}</div>`);
+    txt.push(`<p class="help">Leave the options empty for True and False. A slide with no options of its own uses the first ones typed in this post.</p>`);
   } else if (L === "cta"){
     txt.push(field("Call to action", "headline", s.headline, {area:true, count:true, fmt:true}));
     txt.push(field("Small line", "sub", s.sub, {area:true, rows:2, fmt:true}));
@@ -2848,7 +2971,7 @@ function wire(){
     }
     if (e.target.closest("#addSlideBtn")){
       const layout = $("#addLayout").value;
-      const s = S({layout, headline: layout === "cta" ? DAYS[p.day].cta : layout === "split" ? "Top text" : "New slide text", text2: layout === "split" ? "Bottom text" : "", tag: layout === "step" ? "Step" : "", num: layout === "step" ? String(p.slides.filter(x => x.layout === "step").length + 1) : ""});
+      const s = S({layout, headline: layout === "cta" ? DAYS[p.day].cta : layout === "split" ? "Top text" : layout === "quiz" ? "Write a statement people can answer true or false." : "New slide text", text2: layout === "split" ? "Bottom text" : "", tag: layout === "step" ? "Step" : "", num: layout === "step" ? String(p.slides.filter(x => x.layout === "step").length + 1) : ""});
       const at = p.slides.length && p.slides[p.slides.length - 1].layout === "cta" && layout !== "cta" ? p.slides.length - 1 : p.slides.length;
       p.slides.splice(at, 0, s); state.slideIdx = at; renderStage(); renderInspector(); touch(p.id); return;
     }
@@ -3008,6 +3131,8 @@ function wire(){
       else if (key === "tpl"){ s.tpl = v || null; if (v){ s.frame = true; s.hideLabel = true; s.isCover = true; } else { s.frame = false; s.hideLabel = false; } }
       else s[key] = v;
       if (key === "layout" && v === "step" && !s.num) { s.num = "1"; s.tag = s.tag || "Step"; }
+      if (key === "layout" && v === "quiz" && s.tag === "Step") s.tag = "";
+      if (key === "quiz" && v === "answers" && /^(|Write a statement people can answer true or false\.)$/.test(String(s.headline || "").trim())) s.headline = "Type your answers *in order* in the comments.";
       renderInspector(); renderStage(); touch(p.id); return;
     }
     const a = e.target.closest("[data-act]"); if (!a) return;
