@@ -43,9 +43,21 @@ const dateLabel = d => d ? new Date(d + "T12:00:00").toLocaleDateString("en-GB",
 const byDate = (a, b) => (a.date || "").localeCompare(b.date || "") || fmtRank(a) - fmtRank(b);
 const fmtRank = p => ["carousel", "quote", "reel"].indexOf(fmtOf(p));
 
+// Each post looks the way it will on Instagram (the studio's Preview, js/igpreview.js), with the
+// person's own controls in a bar under it (Joseph, 30 Nov).
+const HANDLE = { kmp: "konnectedminds", unbroken: "the.unbroken_podcast" };
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const igDate = d => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(d || ""); return m ? `${+m[3]} ${MONTHS[+m[2] - 1]}` : ""; };
+// hashtags and @handles in Instagram's link colour
+const rich = t => esc(t).replace(/(^|[\s(])([#@][\p{L}\p{N}_.]*[\p{L}\p{N}_])/gu, '$1<span class="fd-tag">$2</span>');
+
 const svg = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ig = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const IC = {
-  chat: svg('<path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.2A8 8 0 1 1 20 12z"/>'),
+  heart: ig('<path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.4 4.5 7 4.5c2.1 0 3.5 1.2 5 3 1.5-1.8 2.9-3 5-3 3.6 0 5.6 3.5 4.3 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/>'),
+  chat: ig('<path d="M20.7 16.6A9 9 0 1 0 17 20.3L21.5 21.5z"/>'),
+  send: ig('<path d="M22 3L9.2 10.1M22 3l-7.3 18-3.5-8.9L2 8.7z"/>'),
+  save: ig('<path d="M19 21l-7-6.2L5 21V3h14z"/>'),
   check: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
   down: svg('<path d="M12 4v11"/><path d="M7 10.5l5 5 5-5"/><path d="M5 20h14"/>'),
   prev: svg('<path d="M14.5 6l-6 6 6 6"/>'),
@@ -225,6 +237,10 @@ function renderTop() {
   const sw = me.querySelector("[data-mode]");
   if (sw) sw.textContent = mode === "review" ? "See the poster's view" : "See the review view";
   if (s.role === "lead" || s.role === "poster") $("#fdLogo").href = "/feed/";
+  // the content lead writes on the Writing desk (desk.js) and reviews here
+  if (can.desk(s.role) && mode === "review" && !$("#fdPlaces"))
+    $("#fdStudios").insertAdjacentHTML("beforebegin", `<nav class="dk-places" id="fdPlaces" aria-label="Places"><a href="/desk/">Write</a><a href="/feed/" aria-current="page">Review</a></nav>`);
+  else if ($("#fdPlaces") && mode !== "review") $("#fdPlaces").remove();
 }
 
 /* ----- review (content lead) ----- */
@@ -264,9 +280,11 @@ function whenChip(p) {
   if (p.date && p.date < today) return `<span class="fd-when late">Overdue</span>`;
   return "";
 }
-function card(k, p) {
+// One post, drawn like Instagram's, then the person's own controls: the reviewer's (comment,
+// approve) or the poster's (download, mark posted). Heart, send and save are only for the look.
+function card(k, p, use = mode) {
   const key = `${k}/${p.id}`, n = (p.slides || []).length, i = Math.min(slideAt.get(key) || 0, Math.max(0, n - 1));
-  const inf = info(k, p), nC = openComments(k, p.id).length;
+  const inf = info(k, p), nC = openComments(k, p.id).length, review = use === "review", who = esc(HANDLE[k] || k);
   const slides = (p.slides || []).map((_, j) => {
     const ik = imgKey(k, p, j), url = imgs.get(ik);
     const src = url || (j === 0 && p.thumb ? p.thumb : "");
@@ -275,9 +293,9 @@ function card(k, p) {
   }).join("");
   return `<article class="fd-card" data-key="${esc(key)}" data-k="${k}" data-id="${esc(p.id)}">
     <header class="fd-ch">
-      <img class="fd-av" src="${markOf(k)}" alt="">
-      <div class="fd-who"><b>${esc(STUDIOS[k].show)}</b><span>${esc(dateLabel(p.date))}${inf.pillar ? ` · ${esc(inf.pillar)}` : ""}</span></div>
-      ${whenChip(p)}${myLast(k, p) && !waiting(k, p) && p.status === "review" ? `<span class="fd-when today" title="The designer changed it after your comment">Updated</span>` : ""}
+      <span class="fd-av"><img src="${markOf(k)}" alt=""></span>
+      <div class="fd-who"><b>${who}</b><span>${esc(dateLabel(p.date))}${inf.pillar ? ` · ${esc(inf.pillar)}` : ""}</span></div>
+      ${whenChip(p)}${review && myLast(k, p) && !waiting(k, p) && p.status === "review" ? `<span class="fd-when today" title="The designer changed it after your comment">Updated</span>` : ""}
     </header>
     <div class="fd-media" style="aspect-ratio:${inf.ratio || 0.75}">
       ${n ? `<div class="fd-track" data-track tabindex="0" role="group" aria-roledescription="carousel" aria-label="${n} slide${n > 1 ? "s" : ""}. Swipe or use the arrow keys.">${slides}</div>` : `<p class="fd-noslides">No slides yet</p>`}
@@ -286,12 +304,17 @@ function card(k, p) {
         <button type="button" class="fd-arrow next" data-step="1" aria-label="Next slide"${i === n - 1 ? " hidden" : ""}>${IC.next}</button>` : ""}
     </div>
     <div class="fd-acts">
-      <button type="button" class="fd-ic" data-cmt aria-label="Comments${nC ? `, ${nC} open` : ""}">${IC.chat}<span class="fd-cn" data-cn="${esc(key)}">${nC || ""}</span></button>
+      <span class="fd-ic" aria-hidden="true">${IC.heart}</span>
+      ${review ? `<button type="button" class="fd-ic" data-cmt aria-label="Comments${nC ? `, ${nC} open` : ""}">${IC.chat}<span class="fd-cn" data-cn="${esc(key)}">${nC || ""}</span></button>`
+        : `<span class="fd-ic" aria-hidden="true">${IC.chat}</span>`}
+      <span class="fd-ic" aria-hidden="true">${IC.send}</span>
       <div class="fd-dots" aria-hidden="true">${n > 1 ? (p.slides || []).map((_, j) => `<i${j === i ? ' class="on"' : ""}></i>`).join("") : ""}</div>
-      <div class="fd-decide">${decide(p)}</div>
+      <span class="fd-ic fd-save" aria-hidden="true">${IC.save}</span>
     </div>
-    ${p.caption ? `<div class="fd-cap"><p>${esc(p.caption)}</p><button type="button" class="fd-more" data-more hidden>more</button></div>` : `<p class="fd-cap none">No caption yet.</p>`}
-    <button type="button" class="fd-viewc" data-cmt data-cv="${esc(key)}"${nC ? "" : " hidden"}>${viewLine(k, p)}</button>
+    ${p.caption ? `<div class="fd-cap"><p><b>${who}</b> ${rich(p.caption)}</p><button type="button" class="fd-more" data-more hidden>more</button></div>` : `<p class="fd-cap none">No caption yet.</p>`}
+    ${review ? `<button type="button" class="fd-viewc" data-cmt data-cv="${esc(key)}"${nC ? "" : " hidden"}>${viewLine(k, p)}</button>` : ""}
+    ${igDate(p.date) ? `<p class="fd-date">${esc(igDate(p.date))}</p>` : ""}
+    <div class="fd-ctl">${review ? decide(p) : postBar(k, p)}</div>
   </article>`;
 }
 function viewLine(k, p) {
@@ -299,21 +322,31 @@ function viewLine(k, p) {
   const last = list[list.length - 1];
   return `<span>${list.length > 1 ? `View all ${list.length} comments` : "1 comment"}</span><span class="fd-last"><b>${esc((last.name || last.by || "").split(" ")[0])}</b> ${esc(last.text)}</span>`;
 }
+// the reviewer's bar
 function decide(p) {
   const st = p.status || "draft", ok = can.approve(s.role);
+  const cmt = `<button type="button" class="fd-btn" data-cmt>${IC.chat}<span>Comment</span></button>`;
   if (st === "posted") return `<span class="fd-state">Posted</span>`;
-  if (st === "ready") return `<span class="fd-ok">${IC.check}Approved</span>${ok ? `<button type="button" class="fd-link" data-to="review">Take back</button>` : ""}`;
-  if (!ok) return `<span class="fd-state">${st === "review" ? "Waiting for review" : "In design"}</span>`;
-  return `<button type="button" class="fd-approve" data-to="ready">${IC.check}Approve</button>`;
+  if (st === "ready") return `<span class="fd-ok">${IC.check}Approved · with the poster</span>${ok ? `<button type="button" class="fd-link" data-to="review">Take back</button>` : ""}`;
+  if (!ok) return `<div class="fd-btns">${cmt}</div><span class="fd-state">${st === "review" ? "Waiting for review" : "In design"}</span>`;
+  return `<div class="fd-btns">${cmt}<button type="button" class="fd-btn primary" data-to="ready">${IC.check}<span>Approve</span></button></div>`;
+}
+// the poster's bar: downloading also marks it posted (Undo in the toast)
+function postBar(k, p) {
+  const got = downloaded.has(`${k}/${p.id}`);
+  return `<div class="fd-btns">
+      <button type="button" class="fd-btn${got ? "" : " primary"}" data-dl>${IC.down}<span>${got ? "Download again" : "Download"}</span></button>
+      <button type="button" class="fd-btn${got ? " primary" : ""}" data-posted="1">${IC.check}<span>Mark posted</span></button></div>
+    ${p.caption ? `<button type="button" class="fd-link" data-copy>Copy caption</button>` : `<span class="fd-warn">No caption yet</span>`}`;
 }
 
 /* ----- post (content poster) ----- */
 function postHTML() {
   const list = toPost(studio), done = postedLately(studio);
   const late = list.filter(p => p.date < today), now = list.filter(p => p.date === today), soon = list.filter(p => p.date > today);
-  const group = (title, sub, arr) => arr.length ? `<section class="fd-grp"><h2 class="fd-h">${esc(title)}${sub ? ` <span>${esc(sub)}</span>` : ""}</h2>${arr.map(p => job(studio, p)).join("")}</section>` : "";
+  const group = (title, sub, arr) => arr.length ? `<section class="fd-grp"><h2 class="fd-h">${esc(title)}${sub ? ` <span>${esc(sub)}</span>` : ""}</h2>${arr.map(p => card(studio, p, "post")).join("")}</section>` : "";
   const key = `${studio}:posted`;
-  return `<div class="fd-list">
+  return `<div class="fd-feed fd-list">
     <ol class="fd-how" aria-label="How to post"><li><b>1</b>Download</li><li><b>2</b>Post on Instagram</li><li><b>3</b>Done: downloading marks it posted</li></ol>
     ${list.length ? group("Overdue", "post these first", late) + group("Today", dateLabel(today), now) + group("Coming up", "", soon)
       : `<div class="fd-done">${IC.done}<b>Nothing to post right now</b><span>Posts show up here as soon as they're approved.</span></div>`}

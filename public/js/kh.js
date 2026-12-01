@@ -51,6 +51,8 @@ export const can = {
   see: (role, post) => role !== "poster" || FINISHED.includes(post && post.status),
   design: role => DESIGNS.includes(role),
   approve: role => APPROVERS.includes(role),
+  // the Writing desk: copy before it's a post (content lead and admins)
+  desk: role => APPROVERS.includes(role),
   // which status changes a role may make: approvers any; posters between Ready and Posted;
   // social media managers anything but Ready; designers and contributors only Draft and For review
   setStatus: (role, from, to) => APPROVERS.includes(role) || (from || "draft") === to

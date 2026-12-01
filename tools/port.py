@@ -334,8 +334,30 @@ async function khSlide(p, i, type, q){
   drawSlide(c.getContext("2d"), p, s, i, p.slides.length);
   return await new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error("render")), type, q));
 }
+// The Writing desk (js/desk.js): Claude writes only the words. A version becomes a post the way the
+// New button makes one (the format's start template, then the saved look), so the desk shows exactly
+// what the designer will open, and approving saves this same post.
+const KH_WORDS = ["layout","isCover","tag","headline","sub","chip","chip1","tag2","text2","num","badge"];
+function khDraft(item, v){
+  const format = item.format === "quote" ? "quote" : "carousel", day = DAYS[item.day] ? item.day : "tue";
+  const look = state.presets[format === "carousel" ? day : format];
+  const base = format === "quote" ? templateFor(day, "quote")[0] : null;
+  // the template's sample words never reach a post
+  if (base) Object.assign(base, {tag:"", headline:"", sub:"", chip:{name:"", title:""}, tag2:"", text2:"", num:"", badge:""});
+  const slides = (v.slides || []).map(c => {
+    const w = {}; KH_WORDS.forEach(k => { if (c[k] !== undefined && c[k] !== null) w[k] = clone(c[k]); });
+    const sl = base ? S({...clone(base), ...w, id: uid()}) : S(w);
+    if (look) Object.assign(sl, clone(look));
+    return sl;
+  });
+  return normPost("desk", {title: v.title || `${format === "carousel" ? DAYS[day].pillar : FORMAT_NAME[format]} · ${fmtDate(item.date)}`,
+    format, date: item.date || "", day, label: item.label || "", guest: item.guest || "", status: "draft",
+    caption: v.caption || "", slides, showCounter: format === "carousel" && day === "sun"});
+}
 window.__studio.engine = {
   loaded: khEngineLoaded,
+  draft: (item, v) => clone(khDraft(item, v)),
+  pillars: DAY_ORDER.map(k => ({key: k, short: DAYS[k].short, name: DAYS[k].name, pillar: DAYS[k].pillar})),
   info(id, data){ const p = khPost(id, data); return {pillar: themeOf(p).pillar || "", name: fileBase(p), slides: p.slides.length, ratio: W / postH(p)}; },
   // one slide as a Blob: PNG by default (the download), or e.g. "image/jpeg" for on-screen previews
   slide: (id, data, i, type, q) => khSlide(khPost(id, data), i, type, q),

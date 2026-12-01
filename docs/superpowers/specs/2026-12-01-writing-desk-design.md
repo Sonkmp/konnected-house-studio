@@ -1,6 +1,6 @@
 # Writing desk: design
 
-Date: 2026-12-01. Status: draft for Joseph's approval.
+Date: 2026-12-01. Status: approved by Joseph (2026-12-01).
 
 ## Intent
 
@@ -109,7 +109,7 @@ After approval the desk item is locked (read only). Changes after that go throug
   - Each version drawn with the studio engine (`/kmp/?engine=1` hidden iframe, same as `feed.js`) with no photos, plus the caption under it and a plain-text toggle for easy reading.
   - A **Copy ID** button and the item id in small text, so Harrison can tell his Claude "change version B of `2026-12-04-carousel-k3f9`".
   - Footer: date picker (pre-filled), pillar, **Approve this version** per version, and **Archive** for an item he drops.
-  - **Pillar = `day` (Claude's call).** In the studios `day` is the pillar *and* the look (colours, Thursday black-and-white, CTA). The desk's pillar dropdown edits `day`, showing pillar names (e.g. "Thu · Unbroken Stories"). Pillars belong to weekdays, so changing the date switches the pillar to that weekday's, with a note saying so; Harrison can set it back by hand. The preview redraws when the pillar changes. `label` is left alone.
+  - **Pillar = `day`, and it travels with the content (Joseph's decision).** In the studios `day` is the pillar *and* the look (colours, Thursday black-and-white, CTA). The content belongs to its pillar, so changing the date never changes the pillar: a Monday "Hard Truths" piece moved to Tuesday stays Hard Truths, with Monday's label and look, exactly like Home's moves (which change only `date`). The desk's pillar dropdown edits `day`, showing pillar names (e.g. "Mon · Hard Truths"); it is only changed on purpose. The post id uses the actual date's weekday. `label` is left alone.
 - Live updates: the page subscribes to the desk collection, so when Claude saves a revision it appears without reloading.
 - After approving: toast "Sent to the studio" with a link to the post in the feed.
 

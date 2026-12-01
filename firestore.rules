@@ -9,6 +9,7 @@ rules_version = '2';
 //   smm          edit reel covers; on carousels only mark them posted (status/caption)
 //   poster       content poster: only moves a Ready post to Posted (and back)
 //   Only the content lead and admins move a post into Ready; that is what sends it to the poster.
+//   The content lead also writes copy on the Writing desk, and approving it creates the draft post.
 //   contributor  edit reel covers (titles and hooks)
 //   viewer       read only
 //   everyone     comment on designs
@@ -40,8 +41,11 @@ service cloud.firestore {
 
       match /posts/{id} {
         allow read: if member();
-        allow create: if (designs() || (reels() && fmt(request.resource.data) == 'reel'))
-          && (approves() || stOf(request.resource.data) in ['draft', 'review']);
+        allow create: if ((designs() || (reels() && fmt(request.resource.data) == 'reel'))
+          && (approves() || stOf(request.resource.data) in ['draft', 'review']))
+          // the content lead approving copy on the Writing desk: a new draft, words only, for the designer
+          || (member() && role() == 'lead' && stOf(request.resource.data) == 'draft'
+              && fmt(request.resource.data) in ['carousel', 'quote'] && request.resource.data.fromDesk is string);
         allow update: if (designs() && designStatus())
           || (reels() && fmt(resource.data) == 'reel' && fmt(request.resource.data) == 'reel' && designStatus())
           || (member() && role() == 'smm' && keepsApproval()
@@ -56,6 +60,12 @@ service cloud.firestore {
               && request.resource.data.diff(resource.data).affectedKeys()
                    .hasOnly(['status', 'postedAt', 'postedBy', 'updatedAt']));
         allow delete: if designs() || (reels() && fmt(resource.data) == 'reel');
+      }
+
+      // The Writing desk: copy the content lead's Claude writes, before it becomes a post.
+      // Only the content lead and admins see it; designers get the post once it's approved.
+      match /desk/{id} {
+        allow read, write: if approves();
       }
 
       match /presets/{key} {
