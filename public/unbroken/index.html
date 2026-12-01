@@ -432,7 +432,7 @@ const DAYS = {
   sun:{short:"Sun", name:"Sunday",    pillar:"The Big Question",    accent:"#C9060D", hi:"#C9060D", base:"#0D0D0D", cta:WATCH}
 };
 const DAY_ORDER = ["mon","tue","wed","thu","fri","sat","sun"];
-const LAYOUTS = {photo:"Photo + text", split:"Two stills", step:"Big number", quiz:"True or false", cta:"Closing CTA"};
+const LAYOUTS = {photo:"Photo + text", split:"Two stills", step:"Big number", quiz:"True or false", dodont:"Do & Don’t", paper:"Paper note", chat:"Couples chat", cta:"Closing CTA"};
 const STATUS = {draft:"Draft", review:"For review", ready:"Ready", posted:"Posted"};
 
 /* ---------- small utils ---------- */
@@ -1216,6 +1216,190 @@ function drawQuizLayout(ctx, p, s, t){
   });
   if (hint.length) drawStack(ctx, hint, oy + oH + 64, "center", W/2, t, !!img);
 }
+/* ---------- Do & Don't, Paper note and Couples chat (Joseph, 2026-12-01) ----------
+   "dodont": a Don't half over a Do half. tag / headline = the Don't word and its line, tag2 / text2 = the Do
+   word and its line. "paper": the words on a sheet of paper (spiral holes, or a scalloped top with design
+   "scallop") over a day-colour sheet: tag at the top, headline, sub as the paragraph, the guest chip's name
+   and title at the bottom, the badge in a circle on the corner. "chat": a phone. The headline is the
+   conversation, one "Name: message" per line, the first name on the left; tag = the chat's name, sub = the
+   time line. Design "lock" makes it a lock screen: tag = the time, sub = the date, each line a notification.
+   The sheet and the phone screen take slide.paper (cream unless picked). A photo goes behind, darkened. */
+const CREAM = "#F6F1EA", SHEETED = ["paper", "chat"];
+const sheetOf = s => s.paper || CREAM;
+function darkPhoto(ctx, p, s, t){
+  const img = s.textOnly ? null : getImg(s.img); if (!img) return null;
+  drawCover(ctx, img, 0, 0, W, H, s.fx, s.fy, s.zoom, bwOf(p, s), rtOf(s, 1));
+  ctx.fillStyle = hexA(t.fade, Math.min(.92, .6*(s.fade ?? 1))); ctx.fillRect(0, 0, W, H);
+  return img;
+}
+// a round tick or cross
+function markIcon(ctx, good, cx, cy, r, fill, ink){
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI*2);
+  if (fill){ ctx.fillStyle = fill; ctx.fill(); } else { ctx.lineWidth = r*.1; ctx.strokeStyle = ink; ctx.stroke(); }
+  const k = r*.36; ctx.lineWidth = r*.15; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = ink; ctx.beginPath();
+  if (good){ ctx.moveTo(cx - k, cy + k*.05); ctx.lineTo(cx - k*.2, cy + k*.8); ctx.lineTo(cx + k*1.05, cy - k*.75); }
+  else { ctx.moveTo(cx - k, cy - k); ctx.lineTo(cx + k, cy + k); ctx.moveTo(cx + k, cy - k); ctx.lineTo(cx - k, cy + k); }
+  ctx.stroke();
+}
+function drawDoDontLayout(ctx, p, s, t){
+  drawBase(ctx, t); const img = darkPhoto(ctx, p, s, t);
+  const ink = s.textColor || "#FFFFFF", sc = s.scale || 1, cw = W - 2*M, mid = H/2 + 20;
+  const half = (word, text, key, good, y0, y1) => {
+    const big = 164*sc, r = big*.33, items = text ? [headItem(s, text, 64*sc, 700, cw, 0)] : [];
+    const th = items.length ? stackHeight(ctx, items) : 0, h = big*.74 + (th ? 48 + th : 0), top = y0 + Math.max(0, (y1 - y0 - h)/2);
+    shadowOn(ctx, false); markIcon(ctx, good, M + r, top + big*.37, r, good ? t.accent : null, good ? t.ink : ink);
+    shadowOn(ctx, !!img); ctx.font = `900 ${Math.round(big)}px Poppins, system-ui, sans-serif`; ctx.fillStyle = good ? t.hi : ink; ctx.textAlign = "left";
+    ctx.fillText(word, M + 2*r + 32, top + big*.74); shadowOn(ctx, false);
+    if (TXT) TXT.key = key;
+    if (items.length) drawStack(ctx, items, top + big*.74 + 48, "left", M, t, !!img);
+  };
+  half(String(s.tag || "").trim() || "Don’t", s.headline, "text", false, 170, mid - 50);
+  ctx.beginPath(); ctx.moveTo(M, mid); ctx.lineTo(W - M, mid); ctx.lineWidth = 3; ctx.strokeStyle = hexA(ink, .28); ctx.stroke();
+  half(String(s.tag2 || "").trim() || "Do", s.text2, "text2", true, mid + 50, H - SAFE_B + 20);
+}
+// a sheet of paper: spiral holes along the top (filled even-odd, so what is behind shows through) or a scalloped top
+function sheetPath(ctx, x, y, w, h, kind){
+  ctx.beginPath();
+  if (kind === "scallop"){
+    const n = 8, b = w / n, r = b*.32;
+    ctx.moveTo(x, y);
+    for (let i = 0; i < n; i++){ const cx = x + b*(i + .5); ctx.lineTo(cx - r, y); ctx.arc(cx, y, r, Math.PI, 0, true); }
+    ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + h); ctx.lineTo(x, y + h); ctx.closePath(); return;
+  }
+  ctx.rect(x, y, w, h);
+  for (let cx = x + 40; cx < x + w - 28; cx += 54){ ctx.moveTo(cx + 14, y + 36); ctx.arc(cx, y + 36, 14, 0, Math.PI*2); }
+}
+function turned(ctx, cx, cy, deg, fn){ ctx.save(); ctx.translate(cx, cy); ctx.rotate(deg*Math.PI/180); ctx.translate(-cx, -cy); try { fn(); } finally { ctx.restore(); } }
+function drawPaperLayout(ctx, p, s, t){
+  drawBase(ctx, t); darkPhoto(ctx, p, s, t);
+  const T0 = themeOf(p), paper = sheetOf(s), ink = contrast("#1B1D26", paper) >= 4.5 ? "#1B1D26" : inkFor(paper);
+  const hi = readable([T0.hi, T0.accent, mix(T0.accent, ink, .35), T0.base], paper, 2.4), tt = {...t, hi, box: hi};
+  const kind = shapeOf(s) === "scallop" ? "scallop" : "spiral", x = 132, y = 262, w = W - 264, h = 1010, cx = x + w/2, cy = y + h/2;
+  shadowOn(ctx, false);
+  turned(ctx, cx, cy, 3, () => { sheetPath(ctx, x + 26, y - 24, w, h, kind); ctx.fillStyle = t.accent; ctx.fill("evenodd"); });
+  turned(ctx, cx, cy, -1.6, () => {
+    ctx.save(); ctx.shadowColor = "rgba(0,0,0,.3)"; ctx.shadowBlur = 50; ctx.shadowOffsetY = 18;
+    sheetPath(ctx, x, y, w, h, kind); ctx.fillStyle = paper; ctx.fill("evenodd"); ctx.restore();
+    const pad = 80, x0 = x + pad, cwp = w - 2*pad, name = s.chip && String(s.chip.name || "").trim(), title = s.chip && String(s.chip.title || "").trim();
+    let y0 = y + (kind === "scallop" ? 150 : 128);
+    if (s.tag){
+      ctx.fillStyle = hi; const d = 11; ctx.beginPath(); ctx.moveTo(x0 + d, y0 + 6); ctx.lineTo(x0 + 2*d, y0 + 6 + d); ctx.lineTo(x0 + d, y0 + 6 + 2*d); ctx.lineTo(x0, y0 + 6 + d); ctx.fill();
+      ctx.font = "700 34px Poppins, system-ui, sans-serif"; ctx.fillStyle = ink; ctx.fillText(s.tag, x0 + 2*d + 18, y0 + 6 + d + 12);
+      y0 += 92;
+    }
+    const nameH = (name ? 50 : 0) + (title ? 40 : 0), room = y + h - (nameH ? 96 + nameH : 70) - y0;
+    const mk = k => {
+      const it = [];
+      if (s.headline) it.push({...headItem(s, s.headline, 80*k, 800, cwp, 0), color: ink});
+      if (s.sub) it.push({k:"rich", text:s.sub, size:34*k, weight:500, maxW:cwp, lh:1.3*(s.lh||1), color:hexA(ink, .84), gap: it.length ? 44*k : 0});
+      return it;
+    };
+    let k = s.scale || 1, items = mk(k);
+    while (items.length && stackHeight(ctx, items) > room && k > .45){ k *= .93; items = mk(k); }
+    if (items.length) drawStack(ctx, items, y0, "left", x0, tt, false);
+    let ny = y + h - 84 - (title ? 40 : 0);
+    if (name){ ctx.font = "800 44px Poppins, system-ui, sans-serif"; ctx.fillStyle = ink; ctx.fillText(name, x0, ny); ny += 44; }
+    if (title){ ctx.font = "500 28px Poppins, system-ui, sans-serif"; ctx.fillStyle = hexA(ink, .7); ctx.fillText(title, x0, ny); }
+    if (s.badge && s.badgePos !== "top-left"){
+      const r = 82, bx = x + w - 62, by = y + 12, fill = mix(T0.accent, paper, .7), txt = s.badge.toUpperCase();
+      ctx.beginPath(); ctx.arc(bx, by, r, 0, Math.PI*2); ctx.fillStyle = fill; ctx.fill();
+      ctx.font = "800 34px Poppins, system-ui, sans-serif"; const fs = Math.min(34, 34 * (r*1.6) / Math.max(1, ctx.measureText(txt).width));
+      ctx.font = `800 ${Math.round(fs)}px Poppins, system-ui, sans-serif`; ctx.fillStyle = inkFor(fill); ctx.textAlign = "center"; ctx.fillText(txt, bx, by + fs*.36); ctx.textAlign = "left";
+    }
+  });
+}
+/* the conversation: "Name: message" per line; a line without a name answers the line before it */
+function chatLines(text){
+  const out = []; let left = null, side = 1;
+  String(text || "").split("\n").map(l => l.trim()).filter(Boolean).forEach(l => {
+    const m = l.match(/^([^:*=]{1,24}):\s+(.+)$/), who = m ? m[1].trim() : "";
+    if (who && left === null) left = who;
+    side = who ? (who === left ? 0 : 1) : 1 - side;
+    out.push({who, msg: m ? m[2] : l, side});
+  });
+  return out;
+}
+function heart(ctx, cx, cy, r, fill){
+  ctx.beginPath(); ctx.moveTo(cx, cy + r*.85);
+  ctx.bezierCurveTo(cx - r*1.3, cy + r*.05, cx - r*.75, cy - r*.95, cx, cy - r*.35);
+  ctx.bezierCurveTo(cx + r*.75, cy - r*.95, cx + r*1.3, cy + r*.05, cx, cy + r*.85);
+  ctx.fillStyle = fill; ctx.fill();
+}
+function drawChatLayout(ctx, p, s, t){
+  drawBase(ctx, t); const img = darkPhoto(ctx, p, s, t);
+  const T0 = themeOf(p), bg = PANEL ? PANEL.fill : t.base, line = img ? "#FFFFFF" : inkFor(bg), sc = s.scale || 1;
+  shadowOn(ctx, false);
+  if (!img){   // a faint grid behind the phone
+    ctx.beginPath(); for (let g = 36; g < W; g += 72){ ctx.moveTo(g, 0); ctx.lineTo(g, H); } for (let g = 36; g < H; g += 72){ ctx.moveTo(0, g); ctx.lineTo(W, g); }
+    ctx.lineWidth = 2; ctx.strokeStyle = hexA(line, .07); ctx.stroke();
+  }
+  const px = 160, py = 226, pw = W - 2*px, ph = H - py + 90, bz = 16, scr = sheetOf(s), BODY = "#111217";
+  ctx.fillStyle = BODY; [[px - 9, py + 250, 70], [px - 9, py + 350, 120], [px + pw - 3, py + 320, 150]].forEach(([bx, by, bh]) => { rr(ctx, bx, by, 12, bh, 5); ctx.fill(); });
+  ctx.save(); ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = 50; ctx.shadowOffsetY = 20; rr(ctx, px, py, pw, ph, 100); ctx.fillStyle = BODY; ctx.fill(); ctx.restore();
+  rr(ctx, px, py, pw, ph, 100); ctx.lineWidth = 3; ctx.strokeStyle = hexA(line, .28); ctx.stroke();
+  const sx = px + bz, sy = py + bz, sw = pw - 2*bz, bot = H - 26;
+  ctx.save(); rr(ctx, sx, sy, sw, ph - 2*bz, 84); ctx.fillStyle = scr; ctx.fill(); ctx.clip();
+  rr(ctx, W/2 - 116, sy + 24, 232, 56, 28); ctx.fillStyle = BODY; ctx.fill();
+  const ink = contrast("#111318", scr) >= 4.5 ? "#111318" : "#FFFFFF", soft = hexA(ink, .5);
+  const mine = readable([T0.accent, T0.base], scr, 1.6), mineInk = inkFor(mine), theirs = mix(scr, ink, .08);
+  const hiOn = f => readable([T0.hi, T0.accent, mix(T0.accent, ink, .35), T0.base], f, 2.4);
+  const msgs = chatLines(s.headline);
+  if (shapeOf(s) === "lock"){
+    // the lock screen: padlock, date, the big time, then one notification per line
+    const lx = W/2, ly = sy + 140; ctx.fillStyle = ink; rr(ctx, lx - 17, ly, 34, 27, 5); ctx.fill();
+    ctx.beginPath(); ctx.arc(lx, ly, 11, Math.PI, 0); ctx.lineWidth = 5; ctx.strokeStyle = ink; ctx.stroke();
+    ctx.textAlign = "center"; ctx.fillStyle = ink;
+    if (s.sub){ ctx.font = `500 ${Math.round(40*sc)}px Poppins, system-ui, sans-serif`; ctx.fillText(s.sub, W/2, sy + 245); }
+    ctx.font = `800 ${Math.round(190*sc)}px Poppins, system-ui, sans-serif`; ctx.fillText(String(s.tag || "").trim() || "21:14", W/2, sy + 245 + 40 + 150*sc);
+    ctx.textAlign = "left";
+    const top0 = sy + 245 + 40 + 150*sc + 110, cx0 = sx + 34, cwid = sw - 68, pad = 30, icon = 92, AGO = ["now", "2m ago", "5m ago", "9m ago", "14m ago", "20m ago", "26m ago", "31m ago"];
+    const cards = k => msgs.map(m => {
+      const L = layoutRich(ctx, m.msg, 38*k, 500, cwid - 2*pad - icon - 28, 1.05, "sans", 0, false);
+      return {m, L, h: Math.max(icon, 50*k + 8 + L.h) + 2*pad};
+    });
+    let k = sc, list = cards(k);
+    const fit = l => l.reduce((a, c) => a + c.h + 26, 0) <= bot - 40 - top0;
+    while (!fit(list) && k > .5){ k *= .92; list = cards(k); }
+    let y = top0;
+    list.forEach((c, i) => {
+      rr(ctx, cx0, y, cwid, c.h, 42); ctx.fillStyle = scr; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = ink; ctx.stroke();
+      rr(ctx, cx0 + pad, y + pad, icon, icon, 24); ctx.fillStyle = mine; ctx.fill(); heart(ctx, cx0 + pad + icon/2, y + pad + icon/2 + 2, icon*.26, mineInk);
+      const tx = cx0 + pad + icon + 28;
+      ctx.font = `700 ${Math.round(40*k)}px Poppins, system-ui, sans-serif`; ctx.fillStyle = ink; ctx.fillText(c.m.who || (c.m.side ? "Message" : "Reminder"), tx, y + pad + 34*k);
+      ctx.font = `500 ${Math.round(24*k)}px Poppins, system-ui, sans-serif`; ctx.fillStyle = hexA(hiOn(scr), .9); ctx.textAlign = "right"; ctx.fillText(AGO[i] || "", cx0 + cwid - pad, y + pad + 30*k); ctx.textAlign = "left";
+      drawRich(ctx, c.L, y + pad + 50*k + 8, "left", tx, ink, hiOn(scr), hiOn(scr));
+      y += c.h + 26;
+    });
+    ctx.restore(); return;
+  }
+  // the chat: who it is with, the time line, then the bubbles
+  const ay = sy + 150; ctx.beginPath(); ctx.arc(W/2, ay, 40, 0, Math.PI*2); ctx.fillStyle = mine; ctx.fill(); heart(ctx, W/2, ay + 2, 15, mineInk);
+  ctx.font = "700 32px Poppins, system-ui, sans-serif"; ctx.fillStyle = ink; ctx.textAlign = "center"; ctx.fillText(String(s.tag || "").trim() || "Us", W/2, ay + 88);
+  ctx.textAlign = "left"; ctx.fillStyle = hexA(ink, .1); ctx.fillRect(sx, ay + 122, sw, 2);
+  let y = ay + 160;
+  if (s.sub){ ctx.font = "600 25px Poppins, system-ui, sans-serif"; ctx.fillStyle = soft; ctx.textAlign = "center"; ctx.fillText(s.sub, W/2, y + 22); ctx.textAlign = "left"; y += 62; }
+  const padX = 34, padY = 24, maxB = sw*.76, x0 = sx + 34, x1 = sx + sw - 34;
+  const bubbles = k => msgs.map((m, i) => {
+    const L = layoutRich(ctx, m.msg, 44*k, 500, maxB - 2*padX, 1.02, "sans", 0, false), first = !i || msgs[i - 1].side !== m.side;
+    const named = !!m.who && msgs.findIndex(x => x.side === m.side) === i;   // each name once, over its first bubble
+    return {m, L, w: Math.max(...L.lines.map(l => l.w), 0) + 2*padX, h: L.h + 2*padY, first, named, last: i === msgs.length - 1 || msgs[i + 1].side !== m.side, k};
+  });
+  const height = l => l.reduce((a, b) => a + b.h + (b.first ? (b.named ? 44 : 0) + 22 : 10), 0);
+  let k = sc, list = bubbles(k);
+  while (height(list) > bot - 60 - y && k > .45){ k *= .92; list = bubbles(k); }
+  list.forEach(b => {
+    y += b.first ? 22 : 10;
+    const right = b.m.side === 1, bx = right ? x1 - b.w : x0;
+    if (b.named){ ctx.font = `700 ${Math.round(26*b.k)}px Poppins, system-ui, sans-serif`; ctx.fillStyle = soft; ctx.textAlign = right ? "right" : "left"; ctx.fillText(b.m.who, right ? x1 - 8 : x0 + 8, y + 26); ctx.textAlign = "left"; y += 44; }
+    const R = 34, tail = b.last ? 10 : R;
+    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(bx, y, b.w, b.h, right ? [R, R, tail, R] : [R, R, R, tail]); else rr(ctx, bx, y, b.w, b.h, R);
+    const fill = right ? mine : theirs, fInk = right ? mineInk : ink, fHi = right ? mineInk : hiOn(theirs);
+    ctx.fillStyle = fill; ctx.fill();
+    drawRich(ctx, b.L, y + padY, "left", bx + padX, fInk, fHi, fHi);
+    y += b.h;
+  });
+  ctx.restore();
+}
 /* ---------- slide templates (Joseph, 2026-12-01) ----------
    slide.design picks a shape for the slide's layout (unset = the classic look); slide.tone colours the
    main (or top) panel and slide.tone2 the bottom one: unset = the day's dark base, "light" = slide.paper
@@ -1232,15 +1416,20 @@ const DESIGNS = {
   step:  [["classic", "Classic", {}], ["badge", "Number badge", {design:"badge"}], ["outline", "Outline number", {design:"outline"}],
           ["white", "White page", {tone:"light"}]],
   cta:   [["classic", "Classic", {}], ["white", "White page", {tone:"light"}], ["colour", "Day colour", {tone:"accent"}]],
-  quiz:  [["classic", "Classic", {}], ["white", "White page", {tone:"light"}], ["colour", "Day colour", {tone:"accent"}]]
+  quiz:  [["classic", "Classic", {}], ["white", "White page", {tone:"light"}], ["colour", "Day colour", {tone:"accent"}]],
+  dodont:[["classic", "Classic", {}], ["white", "White page", {tone:"light"}], ["colour", "Day colour", {tone:"accent"}]],
+  paper: [["classic", "Spiral", {}], ["scallop", "Scalloped", {design:"scallop"}], ["colour", "Spiral, day colour", {tone:"accent"}],
+          ["scallopColour", "Scalloped, day colour", {design:"scallop", tone:"accent"}]],
+  chat:  [["classic", "Messages", {}], ["lock", "Lock screen", {design:"lock"}], ["colour", "Messages, day colour", {tone:"accent"}],
+          ["lockColour", "Lock screen, day colour", {design:"lock", tone:"accent"}]]
 };
 const DESIGN_KEYS = ["design", "tone", "tone2"];
-const SHAPES = {split:["diag", "wave", "cards", "chat"], photo:["card", "circle", "arch", "blob", "quote", "frame"], step:["badge", "outline"], cta:[], quiz:[]};
+const SHAPES = {split:["diag", "wave", "cards", "chat"], photo:["card", "circle", "arch", "blob", "quote", "frame"], step:["badge", "outline"], cta:[], quiz:[], dodont:[], paper:["scallop"], chat:["lock"]};
 const shapeOf = s => (SHAPES[s.layout] || []).includes(s.design) ? s.design : null;
 // reel covers and Unbroken's pill / bar covers (slide.tpl) keep their own styles
 const designed = s => !IS_REEL && !s.tpl && !!(shapeOf(s) || s.tone || (s.layout === "split" && s.tone2));
 const designIs = (s, set) => !s.tpl && DESIGN_KEYS.every(k => (s[k] || null) === (set[k] || null));
-const toneFill = (s, t, k) => k === "light" ? (s.paper || PAPER) : k === "accent" ? t.accent : null;
+const toneFill = (s, t, k) => k === "light" ? (SHEETED.includes(s.layout) ? PAPER : s.paper || PAPER) : k === "accent" ? t.accent : null;
 function contrast(a, b){ const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); }
 // PANEL: the panel the text is on. LIGHT: what drawSlide needs for the label, logo and arrow on a template:
 // top = ink for the logo on a light top, pill = a label colour that reads there, bottom = the colour under the arrow
@@ -1279,9 +1468,11 @@ function drawDesigned(ctx, p, s, t){
   if (s.layout === "split") return drawSplitDesign(ctx, p, s, t, sh);
   const fill = toneFill(s, t, s.tone), P = fill ? panelOf(s, t, fill) : null;
   const img = s.textOnly ? null : getImg(s.img);
-  if (s.layout === "step" || s.layout === "cta" || s.layout === "quiz"){
-    // the classic layout on the chosen colour; the step number's badge / outline is picked in drawStepLayout
-    onPanel(P, () => ({step:drawStepLayout, cta:drawCtaLayout, quiz:drawQuizLayout}[s.layout])(ctx, p, P ? {...P.s, topFade: 0} : s, P ? P.t : t));
+  const own = {step:drawStepLayout, cta:drawCtaLayout, quiz:drawQuizLayout, dodont:drawDoDontLayout, paper:drawPaperLayout, chat:drawChatLayout}[s.layout];
+  if (own){
+    // the layout on the chosen colour; the step number's badge / outline, the paper's top and the lock screen
+    // are picked inside the layout
+    onPanel(P, () => own(ctx, p, P ? {...P.s, topFade: 0} : s, P ? P.t : t));
     if (P && !img){ LIGHT.pill = P.pill; if (P.light) LIGHT.top = P.ink; }
     if (P) LIGHT.bottom = fill;
     return;
@@ -1663,7 +1854,7 @@ function drawSlide(ctx, p, s, i, n){
   if (p.format === "quote"){ drawQuoteCard(ctx, p, s, t); ctx.restore(); return; }
   TXT = {s, key: "text"}; LIGHT = {}; PANEL = null;
   if (designed(s)) drawDesigned(ctx, p, s, t); else
-  ({split:drawSplitLayout, step:drawStepLayout, cta:drawCtaLayout, quiz:drawQuizLayout}[s.layout] || drawPhotoLayout)(ctx, p, s, t);
+  ({split:drawSplitLayout, step:drawStepLayout, cta:drawCtaLayout, quiz:drawQuizLayout, dodont:drawDoDontLayout, paper:drawPaperLayout, chat:drawChatLayout}[s.layout] || drawPhotoLayout)(ctx, p, s, t);
   shadowOn(ctx, false);
   if (s.frame) drawFrame(ctx, s, t);
   drawOverlays(ctx, p, s);
@@ -2287,15 +2478,16 @@ function designSection(p, s, L){
   const sh = s.tpl ? null : shapeOf(s), tones = [["", "Dark"], ["light", "White"], ["accent", "Day colour"]];
   const names = L === "split" ? (sh === "chat" ? ["First bubble", "Second bubble"] : sh === "cards" ? ["Top card", "Bottom card"] : ["Top half", "Bottom half"])
               : [sh === "card" ? "Card" : "Background"];
-  const light = s.tone === "light" || (L === "split" && s.tone2 === "light"), paper = (s.paper || PAPER).toUpperCase();
+  const sheet = SHEETED.includes(L), def = sheet ? CREAM : PAPER;   // the paper and the phone screen always take the colour
+  const light = sheet || s.tone === "light" || (L === "split" && s.tone2 === "light"), paper = (s.paper || def).toUpperCase();
   return `<section class="grp"><h3>Template</h3>
     <div class="tpl-grid">${DESIGNS[L].map(([k, name, set]) => `<button type="button" class="tpl${designIs(s, set) ? " on" : ""}" data-act="design" data-v="${k}"><canvas width="216" height="288" data-design="${k}"></canvas><span>${name}</span></button>`).join("")}</div>
     <p class="help">A template changes the shapes and colours and keeps your photos and words. "Use this slide's look on every slide" copies it too.</p>
     <div><span class="help">${names[0]}</span> ${seg("tone", tones, s.tone || "")}</div>
     ${L === "split" ? `<div><span class="help">${names[1]}</span> ${seg("tone2", tones, s.tone2 || "")}</div>` : ""}
-    ${light ? `<div class="swatches"><span class="help">White panel colour</span>
-      ${PAPERS.map(b => `<button type="button" class="sw${paper === b.c ? " on" : ""}" style="--c:${b.c}" data-act="set-color" data-key="paper" data-c="${b.c === PAPER ? "" : b.c}" aria-label="${b.n}" title="${b.n}"></button>`).join("")}
-      <input type="color" data-k="paper" value="${esc(s.paper || PAPER)}" aria-label="Custom panel colour"></div>` : ""}
+    ${light ? `<div class="swatches"><span class="help">${L === "chat" ? "Phone screen colour" : L === "paper" ? "Paper colour" : "White panel colour"}</span>
+      ${PAPERS.map(b => `<button type="button" class="sw${paper === b.c ? " on" : ""}" style="--c:${b.c}" data-act="set-color" data-key="paper" data-c="${b.c === def ? "" : b.c}" aria-label="${b.n}" title="${b.n}"></button>`).join("")}
+      <input type="color" data-k="paper" value="${esc(s.paper || def)}" aria-label="Custom panel colour"></div>` : ""}
   </section>`;
 }
 function inspSlide(){
@@ -2321,7 +2513,7 @@ function inspSlide(){
   if (!reel && DESIGNS[L]) parts.push(designSection(p, s, L));
   const anyPhoto = hasPhoto(s);
   parts.push(`<section class="grp"><h3>${L === "split" ? "Photos" : "Photo"}</h3>
-    ${L === "split" ? picker(p, s, "img", "Top still") + picker(p, s, "img2", "Bottom still") : picker(p, s, "img", L === "step" ? "Background photo (faded)" : L === "cta" || L === "quiz" ? "Background photo (darkened)" : "Photo")}
+    ${L === "split" ? picker(p, s, "img", "Top still") + picker(p, s, "img2", "Bottom still") : picker(p, s, "img", L === "step" ? "Background photo (faded)" : L === "cta" || ["quiz", "dodont", "paper", "chat"].includes(L) ? "Background photo (darkened)" : "Photo")}
     ${anyPhoto ? `<div><span class="help">Black &amp; white</span> ${seg("bw", [["auto", "Day default"], ["on", "On"], ["off", "Off"]], s.bw === true ? "on" : s.bw === false ? "off" : "auto")}</div>
     ${L === "split" ? `<span class="help"><b>Top still</b></span>` : ""}
     ${slider("Fade", "fade", s.fade ?? 1, 0, 2, .01)}
@@ -2348,7 +2540,7 @@ function inspSlide(){
     ${(s.bgImg || p.bgImg) ? slider("Darken", "bgDim", s.bgDim ?? p.bgDim ?? .55, 0, 1, .01) : ""}
     <p class="help">Shows wherever the slide has no photo. To use one image on every slide, set it in Post → Background image.</p>
   </section>`);
-  if (L === "photo" || L === "step"){
+  if (L === "photo" || L === "step" || L === "paper"){
     const bf = s.badgeColor || themeOf(p).accent;
     parts.push(`<section class="grp"><h3>Badge</h3>
       ${field("Badge text", "badge", s.badge, {ph:"e.g. Exclusive"})}
@@ -2389,6 +2581,23 @@ function inspSlide(){
     }
     txt.push(`<div class="row2">${field("Option A", "optA", s.optA || "", {ph:quizOpt(p, {}, "optA")})}${field("Option B", "optB", s.optB || "", {ph:quizOpt(p, {}, "optB")})}</div>`);
     txt.push(`<p class="help">Leave the options empty for True and False. A slide with no options of its own uses the first ones typed in this post.</p>`);
+  } else if (L === "dodont"){
+    txt.push(field("Don’t word", "tag", s.tag, {ph:"Don’t"}));
+    txt.push(field("Don’t line", "headline", s.headline, {area:true, count:true, fmt:true}));
+    txt.push(field("Do word", "tag2", s.tag2, {ph:"Do"}));
+    txt.push(field("Do line", "text2", s.text2, {area:true, count:true, fmt:true}));
+  } else if (L === "paper"){
+    txt.push(field("Tag at the top", "tag", s.tag, {ph:"e.g. Episode insights"}));
+    txt.push(field("Main text", "headline", s.headline, {area:true, count:true, fmt:true}));
+    txt.push(field("Paragraph", "sub", s.sub, {area:true, rows:4, fmt:true}));
+    txt.push(`<div class="row2">${field("Name at the bottom", "chip.name", s.chip.name, {ph:"Guest name"})}${field("Under the name", "chip.title", s.chip.title, {ph:"What they do"})}</div>`);
+    txt.push(`<p class="help">The badge (below) sits in a circle on the paper's corner.</p>`);
+  } else if (L === "chat"){
+    const lock = shapeOf(s) === "lock";
+    txt.push(field(lock ? "Time" : "Chat name", "tag", s.tag, {ph: lock ? "21:14" : "Us"}));
+    txt.push(field(lock ? "Notifications" : "Conversation", "headline", s.headline, {area:true, rows:7, fmt:true}));
+    txt.push(`<p class="help">One message per line, starting with who says it: <b>Her: Did you pay the light bill?</b> The first name sits on the left, the other on the right. A line with no name answers the one before it.</p>`);
+    txt.push(field(lock ? "Date line" : "Time line in the chat", "sub", s.sub, {ph: lock ? "Saturday, 2 Aug" : "Today 21:14"}));
   } else if (L === "cta"){
     txt.push(field("Call to action", "headline", s.headline, {area:true, count:true, fmt:true}));
     txt.push(field("Small line", "sub", s.sub, {area:true, rows:2, fmt:true}));
@@ -3173,7 +3382,7 @@ function wire(){
     }
     if (e.target.closest("#addSlideBtn")){
       const layout = $("#addLayout").value;
-      const s = S({layout, headline: layout === "cta" ? DAYS[p.day].cta : layout === "split" ? "Top text" : layout === "quiz" ? "Write a statement people can answer true or false." : "New slide text", text2: layout === "split" ? "Bottom text" : "", tag: layout === "step" ? "Step" : "", num: layout === "step" ? String(p.slides.filter(x => x.layout === "step").length + 1) : ""});
+      const s = S({layout, headline: layout === "cta" ? DAYS[p.day].cta : layout === "split" ? "Top text" : layout === "quiz" ? "Write a statement people can answer true or false." : layout === "dodont" ? "What not to do, in one line." : layout === "paper" ? "The *one line* people should remember." : layout === "chat" ? "Her: Did you pay the light bill?\nHim: I thought you did\nHer: So who has been paying it?" : "New slide text", text2: layout === "split" ? "Bottom text" : layout === "dodont" ? "What to do instead, in one line." : "", tag: layout === "step" ? "Step" : "", num: layout === "step" ? String(p.slides.filter(x => x.layout === "step").length + 1) : ""});
       const at = p.slides.length && p.slides[p.slides.length - 1].layout === "cta" && layout !== "cta" ? p.slides.length - 1 : p.slides.length;
       p.slides.splice(at, 0, s); state.slideIdx = at; renderStage(); renderInspector(); touch(p.id); return;
     }
