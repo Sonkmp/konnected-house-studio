@@ -495,7 +495,7 @@ function normPost(id, p){
   n.slides = (n.slides||[]).map(normSlide);
   return n;
 }
-const LOOK_KEYS = ["logoX","logoY","logoK","labelX","labelY","labelK","tpl","qTheme","footMode","reelLabel","hiScale","font","hlStyle","hlLast","weight","caps","textColor","scale","lh","track","boxColor","fade","fadeH","topFade","shadow","shadowColor","fadeColor","arrowColor","bw","align","textPos","numAlpha","numScale","badgeColor","badgePos","dim","fade2","fadeH2","dim2","frame","frameColor"];
+const LOOK_KEYS = ["logoX","logoY","logoK","labelX","labelY","labelK","tpl","design","tone","tone2","paper","qTheme","footMode","reelLabel","hiScale","font","hlStyle","hlLast","weight","caps","textColor","scale","lh","track","boxColor","fade","fadeH","topFade","shadow","shadowColor","fadeColor","arrowColor","bw","align","textPos","numAlpha","numScale","badgeColor","badgePos","dim","fade2","fadeH2","dim2","frame","frameColor"];
 // "Copy this slide's style to the middle slides" also copies the logo and arrow choices. Never the
 // layout, photos, their framing, the words or the guest chip: each slide keeps its own (Joseph, 2026-11-16).
 const FRAME_KEYS = ["showLogo", "arrow"];
@@ -717,6 +717,13 @@ function rr(ctx, x, y, w, h, r){
 function shadowOn(ctx, on){ on = on && SHADOW > 0; ctx.shadowColor = on ? hexA(SHADOW_C, Math.min(1, SHADOW*1.15)) : "transparent"; ctx.shadowBlur = on ? 14 + 30*SHADOW : 0; ctx.shadowOffsetY = on ? 2 + 2*SHADOW : 0; }
 
 function drawBase(ctx, t, x=0, y=0, w=W, h=H){
+  if (t.panel){
+    // a template's white or day-colour panel: flat, with a soft glow of the day colour top right
+    ctx.fillStyle = t.base; ctx.fillRect(x, y, w, h);
+    if (t.glow){ const g = ctx.createRadialGradient(x + w*.9, y + h*.06, 0, x + w*.9, y + h*.06, Math.max(w, h)*.8);
+      g.addColorStop(0, hexA(t.glow, lum(t.base) > .45 ? .07 : .13)); g.addColorStop(1, hexA(t.glow, 0)); ctx.fillStyle = g; ctx.fillRect(x, y, w, h); }
+    return;
+  }
   if (t.bgImg){
     // custom background image, tinted with the background colour so text stays readable
     ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
@@ -858,9 +865,9 @@ function drawChip(ctx, c, x, y, align, t){
   tx += ctx.measureText(c.name).width;
   if (c.title){ ctx.font = "500 25px Poppins, system-ui, sans-serif"; ctx.fillStyle = "rgba(255,255,255,.74)"; ctx.fillText("  ·  " + c.title, tx, y + 38); }
 }
-function drawArrow(ctx, cx, y){
+function drawArrow(ctx, cx, y, color){
   ctx.save(); shadowOn(ctx, false);
-  ctx.strokeStyle = "rgba(255,255,255,.92)"; ctx.lineWidth = 4.5; ctx.lineCap = "round"; ctx.lineJoin = "round";
+  ctx.strokeStyle = color || "rgba(255,255,255,.92)"; ctx.lineWidth = 4.5; ctx.lineCap = "round"; ctx.lineJoin = "round";
   ctx.beginPath(); ctx.moveTo(cx-74, y+10); ctx.bezierCurveTo(cx-34, y+26, cx+12, y-4, cx+70, y+8); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(cx+48, y-10); ctx.lineTo(cx+71, y+8); ctx.lineTo(cx+46, y+24); ctx.stroke();
   ctx.restore();
@@ -874,7 +881,7 @@ function measure(ctx, it){
     case "badge": return it.h = 66;
     case "chip": return it.h = 58;
     case "arrow": return it.h = 30;
-    case "num": return it.h = it.size * 0.74;
+    case "num": return it.h = it.style === "badge" ? it.size : it.size * 0.74;
     case "logo": return it.h;
     case "rich": it.L = layoutRich(ctx, it.text, it.size, it.weight, it.maxW, it.lh, it.fam, it.track, it.upper); return it.h = it.L.h;
   }
@@ -898,15 +905,27 @@ function drawStack(ctx, items, top, align, x0, t, shadow){
       case "tag": ctx.font = "700 24px Poppins, system-ui, sans-serif"; ctx.fillStyle = it.color || t.hi; spaced(ctx, it.text.toUpperCase(), x0, y + 22, 4.5, align); break;
       case "pill": shadowOn(ctx, false); drawPill(ctx, it.text.toUpperCase(), x0, y, {fill:t.accent, color:t.ink, size:19, h:46, align}); break;
       case "chip": drawChip(ctx, it.chip, x0, y, align, t); break;
-      case "arrow": drawArrow(ctx, align === "center" ? x0 : x0 + 74, y); break;
-      case "num": shadowOn(ctx, false); ctx.globalAlpha = clamp(it.alpha ?? 1, 0, 1); ctx.font = `900 ${Math.round(it.size)}px Poppins, system-ui, sans-serif`; ctx.fillStyle = t.accent;
-        ctx.textAlign = "left"; ctx.fillText(it.text, align === "center" ? x0 - ctx.measureText(it.text).width/2 : x0 - it.size*0.03, y + it.size*0.74); ctx.globalAlpha = 1; break;
-      case "logo": if (LOGO.complete && LOGO.naturalWidth){ const w = it.h * LOGO.naturalWidth / LOGO.naturalHeight; ctx.drawImage(LOGO, align === "center" ? x0 - w/2 : x0, y, w, it.h); } break;
+      case "arrow": drawArrow(ctx, align === "center" ? x0 : x0 + 74, y, PANEL && PANEL.ink); break;
+      case "num": shadowOn(ctx, false);
+        if (it.style === "badge"){   // template "Number badge": the number in a day-colour circle
+          const d = it.h, cx = align === "center" ? x0 : x0 + d/2;
+          ctx.beginPath(); ctx.arc(cx, y + d/2, d/2, 0, Math.PI*2); ctx.fillStyle = t.accent; ctx.fill();
+          ctx.font = `900 ${Math.round(d*.46)}px Poppins, system-ui, sans-serif`; ctx.fillStyle = t.ink; ctx.textAlign = "center";
+          ctx.fillText(it.text, cx, y + d/2 + d*.165); ctx.textAlign = "left"; break;
+        }
+        ctx.globalAlpha = clamp(it.style === "outline" ? (it.alpha ?? 1) * 3 : it.alpha ?? 1, 0, 1); ctx.font = `900 ${Math.round(it.size)}px Poppins, system-ui, sans-serif`; ctx.fillStyle = t.accent;
+        ctx.textAlign = "left";
+        if (it.style === "outline"){ ctx.strokeStyle = t.accent; ctx.lineWidth = 5; ctx.lineJoin = "round"; ctx.strokeText(it.text, align === "center" ? x0 - ctx.measureText(it.text).width/2 : x0 - it.size*0.03, y + it.size*0.74); }
+        else ctx.fillText(it.text, align === "center" ? x0 - ctx.measureText(it.text).width/2 : x0 - it.size*0.03, y + it.size*0.74);
+        ctx.globalAlpha = 1; break;
+      case "logo": if (LOGO.complete && LOGO.naturalWidth){ const w = it.h * LOGO.naturalWidth / LOGO.naturalHeight; ctx.drawImage(PANEL && PANEL.light ? inked(LOGO, PANEL.ink) : LOGO, align === "center" ? x0 - w/2 : x0, y, w, it.h); } break;
       case "rich": {
         // above half strength, stack the shadow so the slider really reaches a solid dark halo
         if (it.bar) drawBars(ctx, it.L, y, align, x0, it.bar);
         const passes = shadow ? (SHADOW > .85 ? 3 : SHADOW > .5 ? 2 : 1) : 1;
-        for (let k = 0; k < passes; k++) drawRich(ctx, it.L, y, align, x0, it.color || "#fff", it.hi || t.hi, it.box || t.box);
+        // on a template's panel the white small line takes the panel's ink
+        const col = PANEL && /^rgba\(255,255,255/.test(it.color || "") ? PANEL.sub : it.color || "#fff";
+        for (let k = 0; k < passes; k++) drawRich(ctx, it.L, y, align, x0, col, it.hi || t.hi, it.box || t.box);
         break;
       }
       case "badge": shadowOn(ctx, false); drawPill(ctx, it.text.toUpperCase(), x0, y, {fill:it.fill, color:inkFor(it.fill), size:30, h:66, padX:30, sp:3, align}); break;
@@ -1031,7 +1050,8 @@ function drawStepLayout(ctx, p, s, t){
   const sc = s.scale || 1, items = [];
   if (s.badge && (s.badgePos || "above") === "above") items.push({k:"badge", text:s.badge, fill:s.badgeColor || t.accent, gap:0});
   if (s.tag) items.push({k:"tag", text:s.tag, gap:26});
-  if (s.num) items.push({k:"num", text:s.num, size:400*(s.numScale || 1), alpha: s.numAlpha ?? .22, gap: s.tag ? 26 : 0});
+  const nst = designed(s) ? shapeOf(s) : null;   // template: "badge" or "outline" number
+  if (s.num) items.push({k:"num", text:s.num, size:(nst === "badge" ? 168 : 400)*(s.numScale || 1), alpha: s.numAlpha ?? .22, style: nst, gap: s.tag ? 26 : 0});
   if (s.headline) items.push(headItem(s, s.headline, 64*sc, 700, W - 2*M, 44));
   if (s.sub) items.push({k:"rich", text:s.sub, size:30*sc, weight:500, maxW:W-2*M, lh:1.22*(s.lh||1), color:"rgba(255,255,255,.84)", gap:24});
   if (items.length) items[0].gap = 0;
@@ -1091,6 +1111,331 @@ function drawHalf(ctx, p, s, t, which){
 function drawSplitLayout(ctx, p, s, t){
   drawHalf(ctx, p, s, t, 1); drawHalf(ctx, p, s, t, 2);
   ctx.fillStyle = t.base; ctx.fillRect(0, H/2 - 3, W, 6);
+}
+/* ---------- slide templates (Joseph, 2026-12-01) ----------
+   slide.design picks a shape for the slide's layout (unset = the classic look); slide.tone colours the
+   main (or top) panel and slide.tone2 the bottom one: unset = the day's dark base, "light" = slide.paper
+   (white unless picked), "accent" = the day colour. A slide with none of them draws exactly as before. */
+const PAPER = "#FFFFFF";
+const DESIGNS = {
+  split: [["classic", "Classic", {}], ["whiteTop", "White top", {tone:"light"}], ["whiteBot", "White bottom", {tone2:"light"}],
+          ["colour", "White + colour", {tone:"light", tone2:"accent"}], ["diag", "Diagonal", {design:"diag", tone:"light"}],
+          ["wave", "Wave", {design:"wave", tone2:"accent"}], ["cards", "Cards", {design:"cards", tone:"light"}],
+          ["chat", "Chat bubbles", {design:"chat", tone:"light", tone2:"accent"}]],
+  photo: [["classic", "Classic", {}], ["white", "White page", {tone:"light"}], ["card", "Text card", {design:"card", tone:"light"}],
+          ["circle", "Circle", {design:"circle"}], ["arch", "Arch", {design:"arch", tone:"light"}], ["blob", "Blob", {design:"blob", align:"left"}],
+          ["quote", "Big quote", {design:"quote", align:"left"}], ["frame", "Frame", {design:"frame"}]],
+  step:  [["classic", "Classic", {}], ["badge", "Number badge", {design:"badge"}], ["outline", "Outline number", {design:"outline"}],
+          ["white", "White page", {tone:"light"}]],
+  cta:   [["classic", "Classic", {}], ["white", "White page", {tone:"light"}], ["colour", "Day colour", {tone:"accent"}]]
+};
+const DESIGN_KEYS = ["design", "tone", "tone2"];
+const SHAPES = {split:["diag", "wave", "cards", "chat"], photo:["card", "circle", "arch", "blob", "quote", "frame"], step:["badge", "outline"], cta:[]};
+const shapeOf = s => (SHAPES[s.layout] || []).includes(s.design) ? s.design : null;
+// reel covers and Unbroken's pill / bar covers (slide.tpl) keep their own styles
+const designed = s => !IS_REEL && !s.tpl && !!(shapeOf(s) || s.tone || (s.layout === "split" && s.tone2));
+const designIs = (s, set) => !s.tpl && DESIGN_KEYS.every(k => (s[k] || null) === (set[k] || null));
+const toneFill = (s, t, k) => k === "light" ? (s.paper || PAPER) : k === "accent" ? t.accent : null;
+function contrast(a, b){ const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); }
+// PANEL: the panel the text is on. LIGHT: what drawSlide needs for the label, logo and arrow on a template:
+// top = ink for the logo on a light top, pill = a label colour that reads there, bottom = the colour under the arrow
+let PANEL = null, LIGHT = {};
+/* colours for a panel: the slide's text colour if it reads on it, else ink; the highlight and pills keep the
+   day colour where it reads and shift toward ink where it doesn't (sky blue or white on a white panel) */
+function panelOf(s, t, fill){
+  const ink = s.textColor && contrast(s.textColor, fill) >= 3 ? s.textColor : inkFor(fill);
+  const hi = [t.hi, mix(t.hi, ink, .45), t.base].find(c => contrast(c, fill) >= 2.4 && contrast(c, ink) >= 1.4) || ink;
+  const pill = [t.accent, t.base, ink].find(c => contrast(c, fill) >= 1.6) || ink;
+  return {fill, ink, light: lum(fill) > .45, sub: hexA(ink, .8), pill,
+    t: {...t, base: fill, fade: fill, panel: true, glow: contrast(t.accent, fill) >= 1.3 ? t.accent : null, hi, box: hi, accent: pill, ink: inkFor(pill)},
+    s: {...s, textColor: ink}};
+}
+/* draws with the panel's colours; text on a light panel never gets a shadow */
+function onPanel(P, fn){
+  const was = PANEL, sh = SHADOW; PANEL = P; if (P && P.light) SHADOW = 0;
+  try { fn(); } finally { PANEL = was; SHADOW = sh; }
+}
+function inked(img, ink){
+  // the white parts of a logo in the panel's ink, so it reads on a light panel; coloured parts stay
+  let m = INKED.get(img); if (!m) INKED.set(img, m = new Map());
+  if (m.has(ink)) return m.get(ink);
+  const c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const x = c.getContext("2d", {willReadFrequently: true}); x.drawImage(img, 0, 0);
+  try {
+    const d = x.getImageData(0, 0, c.width, c.height), a = d.data, [r, g, b] = hexRGB(ink);
+    for (let i = 0; i < a.length; i += 4) if (Math.min(a[i], a[i+1], a[i+2]) > 150){ a[i] = r; a[i+1] = g; a[i+2] = b; }
+    x.putImageData(d, 0, 0);
+  } catch(e){ return img; }
+  m.set(ink, c); return c;
+}
+const INKED = new WeakMap();
+function drawDesigned(ctx, p, s, t){
+  const sh = shapeOf(s);
+  if (s.layout === "split") return drawSplitDesign(ctx, p, s, t, sh);
+  const fill = toneFill(s, t, s.tone), P = fill ? panelOf(s, t, fill) : null;
+  const img = s.textOnly ? null : getImg(s.img);
+  if (s.layout === "step" || s.layout === "cta"){
+    // the classic layout on the chosen colour; the step number's badge / outline is picked in drawStepLayout
+    onPanel(P, () => (s.layout === "step" ? drawStepLayout : drawCtaLayout)(ctx, p, P ? {...P.s, topFade: 0} : s, P ? P.t : t));
+    if (P && !img){ LIGHT.pill = P.pill; if (P.light) LIGHT.top = P.ink; }
+    if (P) LIGHT.bottom = fill;
+    return;
+  }
+  if (!sh || sh === "frame"){
+    // "White page" (and Frame): the classic photo layout on the chosen colour; a photo fades into it
+    onPanel(P, () => drawPhotoLayout(ctx, p, P ? {...P.s, topFade: 0} : s, P ? P.t : t));
+    if (P && !img){ LIGHT.pill = P.pill; if (P.light) LIGHT.top = P.ink; }
+    if (P && (!img || s.textPos !== "top")) LIGHT.bottom = fill;
+    if (sh === "frame"){
+      ctx.save(); shadowOn(ctx, false); ctx.lineWidth = 4; ctx.strokeStyle = P ? P.pill : t.accent;
+      rr(ctx, 44, 44, W - 88, H - 88, 30); ctx.stroke(); ctx.restore();
+    }
+    return;
+  }
+  if (sh === "card") return drawCardDesign(ctx, p, s, t, img);
+  drawHeroDesign(ctx, p, s, t, sh, img, P);
+}
+/* the slide's text (and cover arrow) for a template's own layouts, measured as the classic layout does */
+function designItems(s, t, opts){
+  const items = textItems(s, t, s.isCover);
+  return items.filter(it => !(opts.noChip && it.k === "chip") && !(opts.noArrow && it.k === "arrow")).map((it, i) => i ? it : {...it, gap: 0});
+}
+function sideChip(ctx, s, t){
+  if (!hasChip(s) || s.chipPos === "above") return;
+  const right = s.chipPos === "top-right";
+  drawChip(ctx, s.chip, right ? W - M : M, (s.hideLabel ? 72 : 140) + TOP_NUDGE, right ? "right" : "left", t);
+}
+/* "Text card": the photo full bleed, the words on a rounded card (white unless picked) */
+function drawCardDesign(ctx, p, s, t, img){
+  drawBase(ctx, t);
+  if (img){
+    drawCover(ctx, img, 0, 0, W, H, s.fx, s.fy, s.zoom, bwOf(p, s), rtOf(s, 1));
+    if (s.dim){ ctx.fillStyle = hexA(t.fade, clamp(+s.dim, 0, 1)); ctx.fillRect(0, 0, W, H); }
+    drawTopShade(ctx, s, t);
+  }
+  const fill = toneFill(s, t, s.tone) || mix(t.base, "#ffffff", .07), P = panelOf(s, t, fill);
+  const left = s.align === "left", pad = 54, cx = M - pad, cw = W - 2*cx;
+  const items = designItems(P.s, P.t, {noArrow: P.light});
+  const total = stackHeight(ctx, items), ch = total + 2*pad;
+  const pos = s.textPos || (img ? "bottom" : "middle");
+  const cy = pos === "top" ? 172 : pos === "middle" ? (H - ch)/2 : H - 150 - ch;
+  ctx.save();
+  if (img){ ctx.shadowColor = "rgba(0,0,0,.32)"; ctx.shadowBlur = 48; ctx.shadowOffsetY = 14; }
+  rr(ctx, cx, cy, cw, ch, 40); ctx.fillStyle = fill; ctx.fill(); ctx.restore();
+  onPanel(P, () => drawStack(ctx, items, cy + pad, left ? "left" : "center", left ? M : W/2, P.t, false));
+  sideChip(ctx, s, t);
+}
+/* Circle, Arch and Blob: the photo inside a shape at the top, the words underneath. Without a photo the
+   shape stays as a quiet outline / tint behind the words. Big quote: a large quote mark, the words, and the
+   guest as a small round photo with their name. */
+function heroPath(ctx, sh, b){
+  ctx.beginPath();
+  if (sh === "circle"){ ctx.arc(b.x + b.w/2, b.y + b.h/2, b.w/2, 0, Math.PI*2); return; }
+  if (sh === "arch"){ const r = b.w/2; ctx.moveTo(b.x, b.y + b.h); ctx.lineTo(b.x, b.y + r); ctx.arc(b.x + r, b.y + r, r, Math.PI, 0); ctx.lineTo(b.x + b.w, b.y + b.h); ctx.closePath(); return; }
+  // blob: a smooth closed curve through points at slightly different distances from the centre
+  const cx = b.x + b.w/2, cy = b.y + b.h/2, R = [1, .9, 1.04, .93, 1.02, .88, 1.05, .95], n = R.length;
+  const pt = k => { const a = k / n * Math.PI*2 - Math.PI/2, r = R[(k + n) % n]; return [cx + Math.cos(a)*b.w/2*r, cy + Math.sin(a)*b.h/2*r]; };
+  for (let k = 0; k <= n; k++){
+    const [x1, y1] = pt(k), [x2, y2] = pt(k + 1), mx = (x1 + x2)/2, my = (y1 + y2)/2;
+    if (!k){ ctx.moveTo(mx, my); continue; }
+    const [px, py] = pt(k); ctx.quadraticCurveTo(px, py, mx, my);
+  }
+  ctx.closePath();
+}
+function drawHeroDesign(ctx, p, s, t, sh, img, P){
+  const T = P ? P.t : t, line = P ? P.pill : t.accent;
+  drawBase(ctx, T);
+  const left = s.align === "left", x0 = left ? M : W/2;
+  if (sh === "quote") return drawQuoteDesign(ctx, p, s, t, img, P);
+  const b = sh === "circle" ? {x: W/2 - 300, y: 196, w: 600, h: 600}
+          : sh === "arch" ? {x: M + 40, y: 186, w: W - 2*M - 80, h: 640}
+          : {x: W - M - 640, y: 170, w: 640, h: 620};
+  ctx.save(); shadowOn(ctx, false);
+  if (img){
+    // the quiet echo of the shape: a thin day-colour ring / outline, or a tinted twin behind the blob
+    if (sh === "circle"){ ctx.beginPath(); ctx.arc(b.x + b.w/2, b.y + b.h/2, b.w/2 + 22, 0, Math.PI*2); ctx.lineWidth = 4; ctx.strokeStyle = line; ctx.stroke(); }
+    else if (sh === "arch"){ heroPath(ctx, sh, {...b, x: b.x + 20, y: b.y + 20}); ctx.lineWidth = 4; ctx.strokeStyle = line; ctx.stroke(); }
+    else { ctx.save(); ctx.translate(b.x + b.w/2, b.y + b.h/2); ctx.rotate(.5); ctx.translate(-(b.x + b.w/2) - 34, -(b.y + b.h/2) + 26); heroPath(ctx, sh, b); ctx.fillStyle = hexA(line, .9); ctx.fill(); ctx.restore(); }
+    ctx.save(); heroPath(ctx, sh, b); ctx.clip();
+    drawCover(ctx, img, b.x, b.y, b.w, b.h, s.fx, s.fy, s.zoom, bwOf(p, s), rtOf(s, 1));
+    if (s.dim){ ctx.fillStyle = hexA(T.fade, clamp(+s.dim, 0, 1)); ctx.fillRect(b.x, b.y, b.w, b.h); }
+    ctx.restore();
+  }
+  ctx.restore();
+  const items = designItems(P ? P.s : s, T, {noArrow: !!(P && P.light)});
+  const total = stackHeight(ctx, items);
+  let top;
+  if (img){
+    // the words sit in the space under the shape, as high as they can while staying in it
+    const a = b.y + b.h + (sh === "blob" ? 60 : 70), z = H - SAFE_B;
+    top = total <= z - a ? a + Math.min(40, (z - a - total)/2) : z - total;
+  } else {
+    // no photo: the shape stays as a quiet form: a ring around the words, an arch they sit in like a
+    // window, or blobs in the corners with the words low on the left
+    top = sh === "arch" ? Math.max(690, 690 + (H - 196 - 690 - total)/2) : sh === "blob" ? Math.max(600, H - SAFE_B - total) : Math.max(170, (H - total)/2 + 10);
+    ctx.save(); shadowOn(ctx, false);
+    const cy = top + total/2;
+    if (sh === "circle"){
+      const r = Math.max(470, total/2 + 120);
+      ctx.beginPath(); ctx.arc(W/2, cy, r, 0, Math.PI*2); ctx.fillStyle = hexA(line, .1); ctx.fill();
+      ctx.beginPath(); ctx.arc(W/2, cy, r + 26, 0, Math.PI*2); ctx.lineWidth = 3; ctx.strokeStyle = hexA(line, .6); ctx.stroke();
+    } else if (sh === "arch"){
+      const w = W - 120, b2 = {x: 60, y: 196, w, h: H - 176 - 196};
+      heroPath(ctx, sh, b2); ctx.fillStyle = hexA(line, P && P.light ? .06 : .1); ctx.fill();
+      heroPath(ctx, sh, {...b2, x: b2.x + 18, y: b2.y + 18}); ctx.lineWidth = 3; ctx.strokeStyle = hexA(line, .6); ctx.stroke();
+    } else {
+      ctx.save(); ctx.translate(W*.8, 330); ctx.rotate(.5); heroPath(ctx, sh, {x: -300, y: -280, w: 600, h: 560}); ctx.fillStyle = hexA(line, .85); ctx.fill(); ctx.restore();
+      ctx.save(); ctx.translate(30, 560); ctx.rotate(-.4); heroPath(ctx, sh, {x: -170, y: -150, w: 340, h: 300}); ctx.fillStyle = hexA(line, .22); ctx.fill(); ctx.restore();
+    }
+    ctx.restore();
+  }
+  onPanel(P, () => drawStack(ctx, items, top, left ? "left" : "center", x0, T, false));
+  if (P){ LIGHT.pill = P.pill; LIGHT.bottom = P.fill; if (P.light) LIGHT.top = P.ink; }
+  sideChip(ctx, s, t);
+}
+function drawQuoteDesign(ctx, p, s, t, img, P){
+  const T = P ? P.t : t, ink = P ? P.ink : "#FFFFFF", line = P ? P.pill : t.accent;
+  const left = s.align === "left", x0 = left ? M : W/2;
+  const bare = String(s.headline || "").trim().replace(/^["“”']+|["“”']+$/g, "");
+  const items = designItems({...(P ? P.s : s), headline: bare, chip: {name: "", title: ""}}, T, {noArrow: true});
+  const total = stackHeight(ctx, items), mark = 250, markH = mark * .5;
+  // the guest at the bottom: a round photo (if there is one) with their name and title beside it
+  const who = hasChip(s) ? s.chip : null, av = img ? 150 : 0, foot = (who || img) ? Math.max(av, who ? 70 : 0) : 0;
+  const footY = H - SAFE_B - foot;
+  const area = [176, foot ? footY - 70 : H - SAFE_B], block = markH + 34 + total;
+  const y0 = Math.max(area[0], area[0] + (area[1] - area[0] - block) / 2);
+  ctx.save(); shadowOn(ctx, false);
+  ctx.font = `400 ${mark * 1.3}px "DM Serif Display", Georgia, serif`; ctx.fillStyle = line; ctx.textAlign = left ? "left" : "center";
+  ctx.fillText("“", left ? x0 - 10 : x0, y0 + mark * .86); ctx.restore();
+  onPanel(P, () => drawStack(ctx, items, y0 + markH + 34, left ? "left" : "center", x0, T, false));
+  if (foot){
+    ctx.save(); shadowOn(ctx, false);
+    ctx.font = "700 30px Poppins, system-ui, sans-serif"; const nw = who ? ctx.measureText(who.name).width : 0;
+    ctx.font = "500 24px Poppins, system-ui, sans-serif"; const tw = who && who.title ? ctx.measureText(who.title).width : 0;
+    const textW = Math.max(nw, tw), gw = (img ? av + (who ? 28 : 0) : 46) + textW;
+    let fx = left ? M : W/2 - gw/2;
+    khPush(ctx, s, "chipB", {x: fx, y: footY, w: gw, h: foot});
+    if (img){
+      ctx.save(); ctx.beginPath(); ctx.arc(fx + av/2, footY + av/2, av/2, 0, Math.PI*2); ctx.clip();
+      drawCover(ctx, img, fx, footY, av, av, s.fx, s.fy, s.zoom, bwOf(p, s), rtOf(s, 1)); ctx.restore();
+      ctx.beginPath(); ctx.arc(fx + av/2, footY + av/2, av/2 + 8, 0, Math.PI*2); ctx.lineWidth = 3; ctx.strokeStyle = line; ctx.stroke();
+      fx += av + 28;
+    } else { ctx.fillStyle = line; ctx.fillRect(fx, footY + foot/2 - 2, 30, 4); fx += 46; }
+    if (who){
+      const cy = footY + foot/2;
+      ctx.textAlign = "left"; ctx.font = "700 30px Poppins, system-ui, sans-serif"; ctx.fillStyle = ink; ctx.fillText(who.name, fx, who.title ? cy - 4 : cy + 10);
+      if (who.title){ ctx.font = "500 24px Poppins, system-ui, sans-serif"; ctx.fillStyle = hexA(ink.startsWith("#") ? ink : "#FFFFFF", .7); ctx.fillText(who.title, fx, cy + 30); }
+    }
+    ctx.restore(); ctx.restore();
+  }
+  if (P){ LIGHT.pill = P.pill; LIGHT.bottom = P.fill; if (P.light) LIGHT.top = P.ink; }
+}
+/* Two stills with templates: each half is a panel (dark, white or the day colour) cut straight, on a
+   diagonal or a wave, or set as two rounded cards; Chat bubbles puts the two texts in speech bubbles. */
+function drawSplitDesign(ctx, p, s, t, sh){
+  const f1 = toneFill(s, t, s.tone), f2 = toneFill(s, t, s.tone2), hh = H/2;
+  if (sh === "chat") return drawChatDesign(ctx, p, s, t, f1, f2);
+  let A, B, edge = null;
+  if (sh === "cards"){
+    drawBase(ctx, t);
+    const x = 48, w = W - 96, g = 14, top = 168, bot = H - 128;
+    A = {card: true, x, y: top, w, h: hh - g - top, path: c => rr(c, x, top, w, hh - g - top, 40), zone: [top, hh - g], ib: hh - g - 44};
+    B = {card: true, x, y: hh + g, w, h: bot - hh - g, path: c => rr(c, x, hh + g, w, bot - hh - g, 40), zone: [hh + g, bot], ib: bot - 44};
+  } else {
+    // the edge between the halves: straight, a diagonal (lower on the left) or a gentle wave
+    const amp = sh === "diag" ? 84 : sh === "wave" ? 40 : 0;
+    edge = x => sh === "diag" ? hh + amp - 2*amp*x/W : sh === "wave" ? hh + amp*Math.sin(x/W*Math.PI*2 + .6) : hh;
+    const trace = c => { for (let x = 0; x <= W; x += 20) c.lineTo(x, edge(x)); };
+    A = {x: 0, y: 0, w: W, h: hh + amp, path: c => { c.beginPath(); c.moveTo(0, 0); c.lineTo(W, 0); c.lineTo(W, edge(W)); for (let x = W; x >= 0; x -= 20) c.lineTo(x, edge(x)); c.closePath(); },
+         zone: [72, hh - amp], ib: hh - amp - 44};
+    B = {x: 0, y: hh - amp, w: W, h: hh + amp, path: c => { c.beginPath(); c.moveTo(0, edge(0)); trace(c); c.lineTo(W, H); c.lineTo(0, H); c.closePath(); },
+         zone: [hh + amp - 40, H - 40], ib: H - SAFE_B};
+  }
+  drawPanel(ctx, p, s, t, 1, A, f1); drawPanel(ctx, p, s, t, 2, B, f2);
+  if (edge && sh && f1 !== t.accent && f2 !== t.accent){
+    // a thin day-colour line along the cut (left out when a half is already the day colour)
+    ctx.save(); shadowOn(ctx, false); ctx.beginPath(); for (let x = 0; x <= W; x += 20) ctx[x ? "lineTo" : "moveTo"](x, edge(x));
+    ctx.lineWidth = 6; ctx.strokeStyle = t.accent; ctx.stroke(); ctx.restore();
+  }
+  const im1 = !s.textOnly && getImg(s.img), im2 = !s.textOnly && getImg(s.img2);
+  if (sh !== "cards"){
+    if (f1 && !im1){ const P = panelOf(s, t, f1); LIGHT.pill = P.pill; if (P.light) LIGHT.top = P.ink; }
+    if (f2 && (!im2 || ((s.fade2 ?? s.fade ?? 1) > .5))) LIGHT.bottom = f2;   // a photo fades into it at the bottom
+  }
+}
+function drawPanel(ctx, p, s, t, which, R, fill){
+  const ref = which === 1 ? s.img : s.img2, img = s.textOnly ? null : getImg(ref);
+  const tag = which === 1 ? s.tag : s.tag2, text = which === 1 ? s.headline : s.text2;
+  const sc = (which === 2 ? s.scale2 : null) ?? s.scale ?? 1;
+  const chip = which === 1 ? s.chip1 : s.chip, showChip = chip && String(chip.name || "").trim();
+  const P = fill ? panelOf(s, t, fill) : null, T = P ? P.t : t;
+  ctx.save(); R.path(ctx); ctx.clip();
+  if (img){
+    drawCover(ctx, img, R.x, R.y, R.w, R.h, which === 1 ? s.fx : s.fx2, which === 1 ? s.fy : s.fy2, which === 1 ? s.zoom : s.zoom2, bwOf(p, s), rtOf(s, which));
+    const fc = P ? fill : t.fade, dm = which === 1 ? s.dim : s.dim2;
+    if (dm){ ctx.fillStyle = hexA(fc, clamp(+dm, 0, 1)); ctx.fillRect(R.x, R.y, R.w, R.h); }
+    const f = (which === 2 ? s.fade2 : null) ?? s.fade ?? 1, fh = clamp((which === 2 ? s.fadeH2 : null) ?? s.fadeH ?? .64, .2, .8);
+    const y1 = R.ib + 44, g = ctx.createLinearGradient(0, y1 - (y1 - R.y)*fh, 0, y1);
+    g.addColorStop(0, hexA(fc, 0)); g.addColorStop(.45, hexA(fc, Math.min(1, .55*f))); g.addColorStop(1, hexA(fc, Math.min(1, .86*f)));
+    ctx.fillStyle = g; ctx.fillRect(R.x, R.y, R.w, R.h);
+    if (which === 1 && !P && R.y === 0) drawTopShade(ctx, s, t);
+  } else if (P){ ctx.fillStyle = fill; ctx.fillRect(R.x, R.y, R.w, R.h); }
+  else drawBase(ctx, which === 1 || R.card ? {...t, base: mix(t.base, "#ffffff", R.card ? .09 : .06)} : t, R.x, R.y, R.w, R.h);
+  const items = [];
+  if (tag) items.push({k:"pill", text:tag, gap:22});
+  if (text) items.push(headItem(P ? P.s : s, text, (img ? 48 : 58)*sc, img ? 700 : 800, W - 2*M, 22));
+  if (items.length) items[0].gap = 0;
+  const chipRoom = showChip ? 58 + (items.length ? 22 : 0) : 0;
+  const total = stackHeight(ctx, items) + chipRoom;
+  const top = img ? R.ib - total : R.zone[0] + (R.zone[1] - R.zone[0] - total)/2;
+  if (TXT) TXT.key = which === 1 ? "text" : "text2";
+  onPanel(P, () => drawStack(ctx, items, top + chipRoom, "center", W/2, T, !!img));
+  if (showChip){
+    const cw = chipW(ctx, chip);
+    khPush(ctx, s, which === 1 ? "chipA" : "chipB", {x: W/2 - cw/2, y: top, w: cw, h: 58});
+    drawChip(ctx, chip, W/2, top, "center", t); ctx.restore();
+  }
+  ctx.restore();
+}
+function drawChatDesign(ctx, p, s, t, f1, f2){
+  drawBase(ctx, t);
+  const av = 132, pad = 46, gap = 64;
+  const bub = which => {
+    const fill = (which === 1 ? f1 : f2) || mix(t.base, "#ffffff", .12), P = panelOf(s, t, fill);
+    const img = s.textOnly ? null : getImg(which === 1 ? s.img : s.img2);
+    const x0 = which === 1 ? M + (img ? av + 22 : 0) : M + 70, x1 = which === 1 ? W - M - 70 : W - M - (img ? av + 22 : 0);
+    const tag = which === 1 ? s.tag : s.tag2, text = which === 1 ? s.headline : s.text2;
+    const sc = (which === 2 ? s.scale2 : null) ?? s.scale ?? 1, chip = which === 1 ? s.chip1 : s.chip;
+    const items = [];
+    if (tag) items.push({k:"tag", text:tag, color:P.t.hi, gap:0});
+    if (text) items.push(headItem(P.s, text, 52*sc, 700, x1 - x0 - 2*pad, tag ? 18 : 0));
+    if (items.length) items[0].gap = 0;
+    const h = Math.max(stackHeight(ctx, items), 40) + 2*pad;
+    return {which, fill, P, img, x0, x1, items, h, chip: chip && String(chip.name || "").trim() ? chip : null};
+  };
+  const b1 = bub(1), b2 = bub(2), cr = b => b.chip ? 58 + 18 : 0;
+  const total = b1.h + cr(b1) + gap + b2.h + cr(b2), a = 186, z = H - SAFE_B;
+  let y = Math.max(a - 20, a + (z - a - total)/2);
+  [b1, b2].forEach(b => {
+    const mine = b.which === 1, w = b.x1 - b.x0;
+    ctx.save(); shadowOn(ctx, false);
+    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(b.x0, y, w, b.h, mine ? [44, 44, 44, 10] : [44, 44, 10, 44]); else rr(ctx, b.x0, y, w, b.h, 44);
+    ctx.fillStyle = b.fill; ctx.fill();
+    if (b.img){
+      const ax = mine ? M : W - M - av, ay = y + b.h - av;
+      ctx.save(); ctx.beginPath(); ctx.arc(ax + av/2, ay + av/2, av/2, 0, Math.PI*2); ctx.clip();
+      drawCover(ctx, b.img, ax, ay, av, av, mine ? s.fx : s.fx2, mine ? s.fy : s.fy2, mine ? s.zoom : s.zoom2, bwOf(p, s), rtOf(s, b.which)); ctx.restore();
+    }
+    ctx.restore();
+    if (TXT) TXT.key = mine ? "text" : "text2";
+    onPanel(b.P, () => drawStack(ctx, b.items, y + pad, "left", b.x0 + pad, b.P.t, false));
+    if (b.chip){
+      const cw = chipW(ctx, b.chip), cx = mine ? b.x0 : b.x1 - cw, cy = y + b.h + 18;
+      khPush(ctx, s, mine ? "chipA" : "chipB", {x: cx, y: cy, w: cw, h: 58});
+      drawChip(ctx, b.chip, cx, cy, "left", t); ctx.restore();
+    }
+    y += b.h + cr(b) + gap;
+  });
 }
 function arrowShown(s, i, n, p){ return s.arrow ?? (!single(p) && i < n - 1); }
 function drawSwipe(ctx, color){
@@ -1211,7 +1556,8 @@ function drawSlide(ctx, p, s, i, n){
   t.fade = s.fadeColor || t.base;
   if (s.boxColor){ t.hi = s.boxColor; t.box = s.boxColor; } else t.box = t.accent;
   if (p.format === "quote"){ drawQuoteCard(ctx, p, s, t); ctx.restore(); return; }
-  TXT = {s, key: "text"};
+  TXT = {s, key: "text"}; LIGHT = {}; PANEL = null;
+  if (designed(s)) drawDesigned(ctx, p, s, t); else
   ({split:drawSplitLayout, step:drawStepLayout, cta:drawCtaLayout}[s.layout] || drawPhotoLayout)(ctx, p, s, t);
   shadowOn(ctx, false);
   if (s.frame) drawFrame(ctx, s, t);
@@ -1219,19 +1565,20 @@ function drawSlide(ctx, p, s, i, n){
   khPush(ctx, s, "label", labelBox(ctx, p, s, t));
   const badgeTop = s.badge && s.badgePos === "top-left" && s.layout !== "cta" && s.layout !== "split";
   if (badgeTop){ const f = s.badgeColor || t.accent; drawPill(ctx, s.badge.toUpperCase(), M, Math.max(56, M - 30) + TOP_NUDGE, {fill:f, color:inkFor(f), size:24, h:56, padX:24, sp:3}); }
-  else if (!s.hideLabel && s.layout !== "cta") drawPill(ctx, t.pillar.toUpperCase(), M, Math.max(56, M - 30) + TOP_NUDGE, {fill:t.accent, color:t.ink, size:22, h:52, padX:22});
+  else if (!s.hideLabel && s.layout !== "cta") drawPill(ctx, t.pillar.toUpperCase(), M, Math.max(56, M - 30) + TOP_NUDGE, {fill:LIGHT.pill || t.accent, color:LIGHT.pill ? inkFor(LIGHT.pill) : t.ink, size:22, h:52, padX:22});
   ctx.restore();
-  if (arrowShown(s, i, n, p)) drawSwipe(ctx, s.arrowColor);
+  if (arrowShown(s, i, n, p)) drawSwipe(ctx, LIGHT.bottom ? [s.arrowColor || "#FFFFFF", inkFor(LIGHT.bottom)].find(c => contrast(c, LIGHT.bottom) >= 2) || inkFor(LIGHT.bottom) : s.arrowColor);
   const logoOn = logoShown(s, i, n, p);
   khPush(ctx, s, "logo", logoOn ? logoBox(p, s) : null);
+  // on a template's light top the white logo, counter and mark turn to the panel's ink
   const ubLogo = isUb(s) && s.layout === "photo";
   if (logoOn && LOGO.complete && LOGO.naturalWidth){
     // Unbroken covers keep the Figma spot (top left, 295 px wide); everything else gets the small top-right logo
     if (ubLogo){ const lw = 295, lh = lw * LOGO.naturalHeight / LOGO.naturalWidth; ctx.drawImage(LOGO, 141, s.hideLabel ? 130 : 172, lw, lh); } // drops below the pillar label when it shows
-    else { const lh = 72, lw = lh * LOGO.naturalWidth / LOGO.naturalHeight; ctx.drawImage(LOGO, W - M - lw, Math.max(48, M - 40) + TOP_NUDGE, lw, lh); }
+    else { const lh = 72, lw = lh * LOGO.naturalWidth / LOGO.naturalHeight; ctx.drawImage(LIGHT.top ? inked(LOGO, LIGHT.top) : LOGO, W - M - lw, Math.max(48, M - 40) + TOP_NUDGE, lw, lh); }
   }
-  if (p.showCounter && !IS_REEL){ ctx.font = "700 24px Poppins, system-ui, sans-serif"; ctx.fillStyle = "rgba(255,255,255,.88)"; spaced(ctx, `${pad2(i+1)} / ${pad2(n)}`, W - M, (logoOn && !ubLogo ? 172 : 97) + TOP_NUDGE, 2, "right"); }
-  else if (!logoOn && s.layout === "split" && MARK.complete && MARK.naturalWidth){ const h = 50, w = h * MARK.naturalWidth / MARK.naturalHeight; ctx.globalAlpha = .92; ctx.drawImage(MARK, W - M - w, 63 + TOP_NUDGE, w, h); ctx.globalAlpha = 1; }
+  if (p.showCounter && !IS_REEL){ ctx.font = "700 24px Poppins, system-ui, sans-serif"; ctx.fillStyle = LIGHT.top ? hexA(LIGHT.top, .8) : "rgba(255,255,255,.88)"; spaced(ctx, `${pad2(i+1)} / ${pad2(n)}`, W - M, (logoOn && !ubLogo ? 172 : 97) + TOP_NUDGE, 2, "right"); }
+  else if (!logoOn && s.layout === "split" && MARK.complete && MARK.naturalWidth){ const h = 50, w = h * MARK.naturalWidth / MARK.naturalHeight; ctx.globalAlpha = .92; ctx.drawImage(LIGHT.top ? inked(MARK, LIGHT.top) : MARK, W - M - w, 63 + TOP_NUDGE, w, h); ctx.globalAlpha = 1; }
   ctx.restore();
   ctx.restore();
 }
@@ -1663,6 +2010,12 @@ function renderThumbs(){
     const ctx = c.getContext("2d"); ctx.save(); ctx.setTransform(c.width / W, 0, 0, c.height / postH(p), 0, 0);
     drawSlide(ctx, p, Object.assign({}, s0, clone(T.look), {tpl: c.dataset.tpl}), 0, 1); ctx.restore();
   });
+  if (s0 && !single(p)) document.querySelectorAll("canvas[data-design]").forEach(c => {
+    const T = (DESIGNS[s0.layout] || []).find(d => d[0] === c.dataset.design); if (!T) return;
+    const v = Object.assign({}, s0, {design: null, tone: null, tone2: null, tpl: null}, clone(T[2]));
+    const ctx = c.getContext("2d"); ctx.save(); ctx.setTransform(c.width / W, 0, 0, c.height / postH(p), 0, 0);
+    drawSlide(ctx, p, v, state.slideIdx, p.slides.length); ctx.restore();
+  });
   document.querySelectorAll(".thumb canvas").forEach((c, i) => {
     const s = p.slides[i]; if (!s) return;
     const ctx = c.getContext("2d"); ctx.save(); ctx.setTransform(c.width / W, 0, 0, c.height / postH(p), 0, 0);
@@ -1823,6 +2176,23 @@ function bgPicker(p, scope, ref, label, note){
     ${lib ? `<span class="help">Or use one already in this post:</span>${lib}` : ""}
   </div>`;
 }
+/* the Template section: a gallery drawn with this slide's own photos and words, then the panel colours */
+const PAPERS = [{n:"White", c:"#FFFFFF"}, {n:"Cream", c:"#F6F1EA"}, {n:"Mist", c:"#EDF1F5"}, {n:"Blush", c:"#F6ECEB"}];
+function designSection(p, s, L){
+  const sh = s.tpl ? null : shapeOf(s), tones = [["", "Dark"], ["light", "White"], ["accent", "Day colour"]];
+  const names = L === "split" ? (sh === "chat" ? ["First bubble", "Second bubble"] : sh === "cards" ? ["Top card", "Bottom card"] : ["Top half", "Bottom half"])
+              : [sh === "card" ? "Card" : "Background"];
+  const light = s.tone === "light" || (L === "split" && s.tone2 === "light"), paper = (s.paper || PAPER).toUpperCase();
+  return `<section class="grp"><h3>Template</h3>
+    <div class="tpl-grid">${DESIGNS[L].map(([k, name, set]) => `<button type="button" class="tpl${designIs(s, set) ? " on" : ""}" data-act="design" data-v="${k}"><canvas width="216" height="288" data-design="${k}"></canvas><span>${name}</span></button>`).join("")}</div>
+    <p class="help">A template changes the shapes and colours and keeps your photos and words. "Use this slide's look on every slide" copies it too.</p>
+    <div><span class="help">${names[0]}</span> ${seg("tone", tones, s.tone || "")}</div>
+    ${L === "split" ? `<div><span class="help">${names[1]}</span> ${seg("tone2", tones, s.tone2 || "")}</div>` : ""}
+    ${light ? `<div class="swatches"><span class="help">White panel colour</span>
+      ${PAPERS.map(b => `<button type="button" class="sw${paper === b.c ? " on" : ""}" style="--c:${b.c}" data-act="set-color" data-key="paper" data-c="${b.c === PAPER ? "" : b.c}" aria-label="${b.n}" title="${b.n}"></button>`).join("")}
+      <input type="color" data-k="paper" value="${esc(s.paper || PAPER)}" aria-label="Custom panel colour"></div>` : ""}
+  </section>`;
+}
 function inspSlide(){
   const p = cur(), s = curSlide();
   if (!p || !s) return `<p class="help">Open a post to edit its slides.</p>`;
@@ -1843,6 +2213,7 @@ function inspSlide(){
     <button type="button" class="btn sm ghost" data-act="save-preset">Save this look for new ${presetLabel(presetKey(p))}</button>
     ${state.presets[presetKey(p)] ? `<button type="button" class="link" data-act="clear-preset" style="align-self:flex-start">Forget the saved look for ${presetLabel(presetKey(p))}</button>` : ""}
   </section>`);
+  if (!reel && DESIGNS[L]) parts.push(designSection(p, s, L));
   const anyPhoto = hasPhoto(s);
   parts.push(`<section class="grp"><h3>${L === "split" ? "Photos" : "Photo"}</h3>
     ${L === "split" ? picker(p, s, "img", "Top still") + picker(p, s, "img2", "Bottom still") : picker(p, s, "img", L === "step" ? "Background photo (faded)" : L === "cta" ? "Background photo (darkened)" : "Photo")}
@@ -2033,7 +2404,7 @@ function renderInspector(){
   $("#tabPost").setAttribute("aria-selected", state.tab === "post");
   $("#insp").innerHTML = window.KH && KH.role === "poster" ? khPosterPanel() : window.KH && KH.role === "lead" ? khReviewPanel() : state.tab === "slide" ? inspSlide() : inspPost();
   foldSections();
-  if (document.querySelector("canvas[data-tpl]")) renderThumbs();
+  if (document.querySelector("canvas[data-tpl], canvas[data-design]")) renderThumbs();
   document.querySelectorAll("canvas[data-qtpl]").forEach(c => {
     const p = cur(), s0 = curSlide(); if (!p || !s0) return;
     const ctx = c.getContext("2d"); ctx.save(); ctx.setTransform(c.width / W, 0, 0, c.height / postH(p), 0, 0);
@@ -2835,6 +3206,7 @@ function wire(){
       else if (key === "hlStyle"){ s.hlStyle = v; s.hlLast = v; }
       else if (key === "textOnly") s.textOnly = v === "true";
       else if (key === "bw") s.bw = v === "on" ? true : v === "off" ? false : null;
+      else if (key === "tone" || key === "tone2"){ s[key] = v || null; if (s.tpl) s.tpl = null; }
       else if (key === "tpl"){ s.tpl = v || null; if (v){ s.frame = true; s.hideLabel = true; s.isCover = true; } else { s.frame = false; s.hideLabel = false; } }
       else s[key] = v;
       if (key === "layout" && v === "step" && !s.num) { s.num = "1"; s.tag = s.tag || "Step"; }
@@ -2877,6 +3249,14 @@ function wire(){
     if (act === "set-color"){ s[a.dataset.key] = a.dataset.c || null; renderInspector(); scheduleRender(true); touch(p.id); return; }
     if (act === "qtpl"){ s.qTheme = a.dataset.v; s.textColor = null; if (QUOTE_STYLE === "kmp"){ s.fadeColor = null; s.boxColor = null; } renderInspector(); scheduleRender(true); touch(p.id); return; }
     if (act === "tpl"){ Object.assign(s, clone(REEL_TPLS[a.dataset.v].look), {tpl: a.dataset.v}); renderInspector(); scheduleRender(true); touch(p.id); return; }
+    if (act === "design"){
+      // a slide template sets only its shape and panel colours (and alignment for the left-set ones)
+      const T = (DESIGNS[s.layout] || []).find(d => d[0] === a.dataset.v); if (!T) return;
+      // a new shape moves the text, so text and name nudges made for the old one are reset (Undo brings them back)
+      if ((T[2].design || null) !== (s.design || null)) ["textX", "textY", "text2X", "text2Y", "chipAX", "chipAY", "chipBX", "chipBY"].forEach(k => { delete s[k]; });
+      DESIGN_KEYS.forEach(k => { s[k] = T[2][k] || null; }); if (T[2].align) s.align = T[2].align; if (s.tpl) s.tpl = null;
+      renderInspector(); scheduleRender(true); touch(p.id); return;
+    }
     if (act === "save-preset" || act === "clear-preset"){
       const key = presetKey(p), look = act === "save-preset" ? lookOf(s) : null;
       if (look) state.presets[key] = look; else delete state.presets[key];
