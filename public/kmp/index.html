@@ -994,6 +994,7 @@ function drawStepLayout(ctx, p, s, t){
   drawStack(ctx, items, H - SAFE_B - 20 - total, "left", M, t, !!img);
 }
 function drawCtaLayout(ctx, p, s, t){
+  const mock = shapeOf(s); if (mock) return drawCtaMock(ctx, p, s, t, mock);   // YouTube / Subscribe / Instagram / TikTok mock-ups
   const img = s.textOnly ? null : getImg(s.img);
   drawBase(ctx, t);
   if (img){ drawCover(ctx, img, 0, 0, W, H, s.fx, s.fy, s.zoom, bwOf(p, s), rtOf(s, 1)); ctx.fillStyle = hexA(t.fade, Math.min(1, .84*(s.fade ?? 1))); ctx.fillRect(0, 0, W, H); }
@@ -1709,6 +1710,175 @@ function mcSpeech(ctx, c, kind){
   if (y0 + ch + 70 > H - 130) LIGHT.bottom = card;
   if (kind === "answers" && s.handle){ ctx.font = mcFont(700, 28); ctx.fillStyle = t.hi; spaced(ctx, s.handle, W/2, Math.min(H - 60, y0 + ch + 130), 2, "center"); }
 }
+/* ---------- CTA mock-ups (Joseph, 2026-12-02) ----------
+   A Closing CTA slide can look like the place we're sending people (slide.design):
+   "youtube"   a video in the YouTube feed: img = the thumbnail, tag = the video's exact title, tag2 = the line
+               under it (channel · views · when), num = its length
+   "subscribe" the YouTube channel page with a Subscribe button: img = the channel picture, tag = the channel's
+               name, tag2 = the line under it (subscribers · videos)
+   "follow"    an Instagram profile, "tiktok" a TikTok profile: the host's picture in a ring with a plus button
+               (img), tag = the name, handle = the @handle, tag2 = the stats ("1,928 posts · 89.3K followers ·
+               12 following"), text2 = the bio
+   headline = the ask above the mock-up, sub = a small line under it. A light panel (tone) gives the app's light
+   mode. Empty fields fall back to the channel's own name and handle; numbers only show when typed. */
+const CHANNEL = {name: "Konnected Minds Podcast", yt: "@KonnectedMinds", ig: "@konnectedminds"};
+const UIF = (w, px) => `${w} ${Math.round(px)}px Roboto, "Helvetica Neue", Helvetica, Arial, sans-serif`;
+const mockStats = s => String(s.tag2 || "").split(/\s*[·•|]\s*/).filter(Boolean).map(x => { const m = x.match(/^(\S+)\s+(.+)$/); return m ? [m[1], m[2]] : [x, ""]; });
+// lines of plain text wrapped to a width, at most `max` lines (the last one ends in … if cut)
+function wrapLines(ctx, text, w, max){
+  const out = []; let line = "";
+  for (const word of String(text || "").replace(/[*=]/g, "").split(/\s+/).filter(Boolean)){
+    const tryL = line ? line + " " + word : word;
+    if (ctx.measureText(tryL).width <= w || !line) line = tryL; else { out.push(line); line = word; }
+  }
+  if (line) out.push(line);
+  if (out.length > max){ const keep = out.slice(0, max); let l = keep[max - 1]; while (l && ctx.measureText(l + "…").width > w) l = l.slice(0, -1); keep[max - 1] = l.replace(/\s+$/, "") + "…"; return keep; }
+  return out;
+}
+// the host's picture in a circle; with no picture, the podcast's mark on its colour
+function mockAvatar(ctx, p, s, cx, cy, r){
+  const img = s.textOnly ? null : getImg(s.img), t = themeOf(p);
+  ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI*2); ctx.clip();
+  if (img) drawCover(ctx, img, cx - r, cy - r, 2*r, 2*r, s.fx, s.fy, s.zoom, bwOf(p, s), rtOf(s, 1));
+  else {
+    ctx.fillStyle = t.base; ctx.fillRect(cx - r, cy - r, 2*r, 2*r);
+    const L = MARK.complete && MARK.naturalWidth ? MARK : LOGO.complete && LOGO.naturalWidth ? LOGO : null;
+    if (L){ const w = r*1.15, h = w * L.naturalHeight / L.naturalWidth; ctx.drawImage(L, cx - w/2, cy - h/2, w, h); }
+  }
+  ctx.restore();
+}
+function plusBadge(ctx, cx, cy, r, fill, ring){
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI*2); ctx.fillStyle = fill; ctx.fill(); ctx.lineWidth = r*.28; ctx.strokeStyle = ring; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx - r*.45, cy); ctx.lineTo(cx + r*.45, cy); ctx.moveTo(cx, cy - r*.45); ctx.lineTo(cx, cy + r*.45);
+  ctx.lineWidth = r*.2; ctx.lineCap = "round"; ctx.strokeStyle = "#FFFFFF"; ctx.stroke();
+}
+function drawCtaMock(ctx, p, s, t, sh){
+  drawBase(ctx, t); shadowOn(ctx, false);
+  const dark = !(PANEL && PANEL.light), sc = s.scale || 1;
+  if (PANEL){ LIGHT.pill = PANEL.pill; if (PANEL.light) LIGHT.top = PANEL.ink; }   // the photo is in the mock-up, not behind: the logo and counter read on the panel
+  const x0 = M - 30, cw = W - 2*x0, pad = 36, handle = String(s.handle || "").trim();
+  let C, cardH, draw;
+  if (sh === "youtube"){
+    C = dark ? {card: "#0F0F0F", ink: "#F1F1F1", meta: "#AAAAAA"} : {card: "#FFFFFF", ink: "#0F0F0F", meta: "#606060"};
+    const th = Math.round(cw*9/16), ar = 40, tx = x0 + pad + 2*ar + 26, tw = x0 + cw - 70 - tx;
+    ctx.font = UIF(600, 38); const title = wrapLines(ctx, s.tag || "The episode's exact YouTube title goes here", tw, 2);
+    const meta = String(s.tag2 || "").trim() || CHANNEL.name;
+    cardH = th + 30 + Math.max(2*ar, title.length*48 + 46) + 40;
+    draw = y => {
+      ctx.save(); rr(ctx, x0, y, cw, th, 30); ctx.clip();
+      const img = s.textOnly ? null : getImg(s.img);
+      if (img) drawCover(ctx, img, x0, y, cw, th, s.fx, s.fy, s.zoom, bwOf(p, s), rtOf(s, 1));
+      else { const g = ctx.createLinearGradient(x0, y, x0 + cw, y + th); g.addColorStop(0, t.accent); g.addColorStop(1, t.base); ctx.fillStyle = g; ctx.fillRect(x0, y, cw, th);
+        ctx.font = UIF(500, 30); ctx.fillStyle = "rgba(255,255,255,.75)"; ctx.textAlign = "center"; ctx.fillText("Add the episode's thumbnail as this slide's photo", x0 + cw/2, y + th - 46); ctx.textAlign = "left"; }
+      ctx.restore();
+      // YouTube's play button in the middle and the length in the corner
+      const bw = 150, bh = 104, bx = x0 + cw/2 - bw/2, by = y + th/2 - bh/2;
+      ctx.save(); ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = 24; rr(ctx, bx, by, bw, bh, 30); ctx.fillStyle = "#FF0000"; ctx.fill(); ctx.restore();
+      ctx.beginPath(); ctx.moveTo(bx + bw*.4, by + bh*.3); ctx.lineTo(bx + bw*.4, by + bh*.7); ctx.lineTo(bx + bw*.66, by + bh*.5); ctx.closePath(); ctx.fillStyle = "#FFFFFF"; ctx.fill();
+      if (s.num){ ctx.font = UIF(600, 28); const dw = ctx.measureText(s.num).width + 24; rr(ctx, x0 + cw - dw - 18, y + th - 56, dw, 40, 8); ctx.fillStyle = "rgba(0,0,0,.82)"; ctx.fill();
+        ctx.fillStyle = "#FFFFFF"; ctx.fillText(s.num, x0 + cw - dw - 6, y + th - 26); }
+      const ry = y + th + 30;
+      mockAvatar(ctx, p, {...s, img: null}, x0 + pad + ar, ry + ar, ar);   // the channel's own mark, not the thumbnail
+      ctx.font = UIF(600, 38); ctx.fillStyle = C.ink; title.forEach((l, i) => ctx.fillText(l, tx, ry + 34 + i*48));
+      ctx.font = UIF(400, 28); ctx.fillStyle = C.meta; ctx.fillText(wrapLines(ctx, meta, tw, 1)[0] || "", tx, ry + 34 + title.length*48 + 6);
+      ctx.fillStyle = C.ink; [0, 1, 2].forEach(k => { ctx.beginPath(); ctx.arc(x0 + cw - 40, ry + 20 + k*13, 3.6, 0, Math.PI*2); ctx.fill(); });
+    };
+  } else if (sh === "subscribe"){
+    C = dark ? {card: "#0F0F0F", ink: "#F1F1F1", meta: "#AAAAAA", tab: "#272727"} : {card: "#FFFFFF", ink: "#0F0F0F", meta: "#606060", tab: "#F2F2F2"};
+    const bh = 200, ar = 96, name = String(s.tag || "").trim() || CHANNEL.name;
+    const meta = [CHANNEL.yt, ...String(s.tag2 || "").split(/\s*[·•|]\s*/).filter(Boolean)].join(" • ");
+    ctx.font = UIF(400, 28); const ml = wrapLines(ctx, meta, cw - 2*pad - 2*ar - 30, 2);
+    cardH = bh + 34 + Math.max(2*ar, 60 + ml.length*38) + 40 + 96 + 36 + 70;
+    draw = y => {
+      ctx.save(); rr(ctx, x0, y, cw, cardH, 34); ctx.clip();
+      const g = ctx.createLinearGradient(x0, y, x0 + cw, y + bh); g.addColorStop(0, t.base); g.addColorStop(1, mix(t.accent, t.base, .35)); ctx.fillStyle = g; ctx.fillRect(x0, y, cw, bh);
+      if (LOGO.complete && LOGO.naturalWidth){ const lh = 76, lw = lh * LOGO.naturalWidth / LOGO.naturalHeight; ctx.globalAlpha = .9; ctx.drawImage(LOGO, x0 + cw/2 - lw/2, y + bh/2 - lh/2, lw, lh); ctx.globalAlpha = 1; }
+      ctx.restore();
+      const iy = y + bh + 34, ax = x0 + pad + ar;
+      mockAvatar(ctx, p, s, ax, iy + ar, ar);
+      const nx = ax + ar + 30;
+      ctx.font = UIF(700, 44); ctx.fillStyle = C.ink; const nl = wrapLines(ctx, name, x0 + cw - pad - nx - 50, 1)[0]; ctx.fillText(nl, nx, iy + 56);
+      ctx.font = UIF(400, 28); ctx.fillStyle = C.meta; ml.forEach((l, i) => ctx.fillText(l, nx, iy + 104 + i*38));
+      // the Subscribe button with a bell, and a tap on it
+      const by = iy + Math.max(2*ar, 60 + ml.length*38) + 40, bw = cw - 2*pad;
+      rr(ctx, x0 + pad, by, bw, 96, 48); ctx.fillStyle = "#FF0000"; ctx.fill();
+      ctx.font = UIF(700, 40); ctx.fillStyle = "#FFFFFF"; ctx.textAlign = "center"; ctx.fillText("Subscribe", x0 + cw/2 + 26, by + 62); ctx.textAlign = "left";
+      const bx = x0 + cw/2 - ctx.measureText("Subscribe").width/2 - 34, bcy = by + 48;
+      ctx.beginPath(); ctx.moveTo(bx - 16, bcy + 12); ctx.quadraticCurveTo(bx - 12, bcy - 22, bx, bcy - 22); ctx.quadraticCurveTo(bx + 12, bcy - 22, bx + 16, bcy + 12); ctx.closePath(); ctx.fillStyle = "#FFFFFF"; ctx.fill();
+      ctx.beginPath(); ctx.arc(bx, bcy + 17, 5, 0, Math.PI*2); ctx.fill();
+      [44, 70].forEach((r, i) => { ctx.beginPath(); ctx.arc(x0 + cw - pad - 120, by + 60, r, 0, Math.PI*2); ctx.lineWidth = 4; ctx.strokeStyle = `rgba(255,255,255,${i ? .25 : .45})`; ctx.stroke(); });
+      // the channel's tabs
+      const ty = by + 96 + 36 + 28; ctx.font = UIF(500, 30); let x = x0 + pad;
+      ["Home", "Videos", "Shorts", "Podcasts"].forEach((tb, i) => { ctx.fillStyle = i === 1 ? C.ink : C.meta; ctx.fillText(tb, x, ty); const w = ctx.measureText(tb).width;
+        if (i === 1){ ctx.fillStyle = C.ink; ctx.fillRect(x, ty + 16, w, 4); } x += w + 46; });
+    };
+  } else {
+    // Instagram ("follow") or TikTok ("tiktok") profile, the host's picture with a plus button
+    const tk = sh === "tiktok";
+    C = tk ? (dark ? {card: "#121212", ink: "#FFFFFF", meta: "#A8A8A8", btn2: "#2F2F2F"} : {card: "#FFFFFF", ink: "#161823", meta: "#757575", btn2: "#F1F1F2"})
+           : (dark ? {card: "#000000", ink: "#F5F5F5", meta: "#A8A8A8", btn2: "#363636"} : {card: "#FFFFFF", ink: "#000000", meta: "#737373", btn2: "#EFEFEF"});
+    const h = handle || CHANNEL.ig, name = String(s.tag || "").trim() || CHANNEL.name, st = mockStats(s).slice(0, 3);
+    ctx.font = UIF(400, 30); const bio = s.text2 ? wrapLines(ctx, s.text2, cw - 2*pad, 2) : [];
+    const ar = tk ? 118 : 108;
+    cardH = tk ? 60 + 2*ar + 50 + 50 + 44 + (st.length ? 110 : 20) + 100 + (bio.length ? 30 + bio.length*40 : 0) + 50
+               : 40 + 56 + 30 + 2*ar + 40 + 46 + (bio.length ? bio.length*40 : 0) + 34 + 92 + 46;
+    draw = y => {
+      ctx.save(); ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = 50; ctx.shadowOffsetY = 18; rr(ctx, x0, y, cw, cardH, 40); ctx.fillStyle = C.card; ctx.fill(); ctx.restore();
+      if (!dark){ rr(ctx, x0, y, cw, cardH, 40); ctx.lineWidth = 2; ctx.strokeStyle = "rgba(0,0,0,.08)"; ctx.stroke(); }
+      if (tk){
+        const cx = W/2, cy = y + 60 + ar;
+        mockAvatar(ctx, p, s, cx, cy, ar);
+        plusBadge(ctx, cx, cy + ar, 34, "#FE2C55", C.card);
+        let yy = cy + ar + 50 + 40;
+        ctx.textAlign = "center"; ctx.font = UIF(700, 38); ctx.fillStyle = C.ink; ctx.fillText(name, cx, yy);
+        ctx.font = UIF(400, 30); ctx.fillStyle = C.meta; ctx.fillText(h, cx, yy + 48); yy += 48 + 44;
+        if (st.length){ const colW = (cw - 2*pad) / st.length;
+          st.forEach(([n, l], i) => { const sx = x0 + pad + colW*(i + .5); ctx.font = UIF(700, 40); ctx.fillStyle = C.ink; ctx.fillText(n, sx, yy + 30); ctx.font = UIF(400, 28); ctx.fillStyle = C.meta; ctx.fillText(l, sx, yy + 72);
+            if (i){ ctx.fillStyle = C.btn2; ctx.fillRect(x0 + pad + colW*i - 1, yy + 6, 2, 60); } });
+          yy += 110; } else yy += 20;
+        const fw = 380, fx = cx - fw/2 - 50; rr(ctx, fx, yy, fw, 92, 10); ctx.fillStyle = "#FE2C55"; ctx.fill();
+        ctx.font = UIF(700, 38); ctx.fillStyle = "#FFFFFF"; ctx.fillText("Follow", fx + fw/2, yy + 60);
+        rr(ctx, fx + fw + 16, yy, 92, 92, 10); ctx.fillStyle = C.btn2; ctx.fill();
+        ctx.beginPath(); ctx.moveTo(fx + fw + 38, yy + 46); ctx.lineTo(fx + fw + 86, yy + 28); ctx.lineTo(fx + fw + 70, yy + 66); ctx.lineTo(fx + fw + 60, yy + 50); ctx.closePath(); ctx.lineWidth = 4; ctx.lineJoin = "round"; ctx.strokeStyle = C.ink; ctx.stroke();
+        yy += 92;
+        if (bio.length){ ctx.font = UIF(400, 30); ctx.fillStyle = C.ink; bio.forEach((l, i) => ctx.fillText(l, cx, yy + 50 + i*40)); }
+        ctx.textAlign = "left";
+        return;
+      }
+      // Instagram: handle bar, picture in the gradient ring with a plus, stats, name, bio, Follow and Message
+      let yy = y + 40;
+      ctx.font = UIF(700, 40); ctx.fillStyle = C.ink; ctx.fillText(h.replace(/^@/, ""), x0 + pad, yy + 42);
+      yy += 56 + 30;
+      const ax = x0 + pad + ar, ay = yy + ar;
+      const g = ctx.createLinearGradient(ax - ar, ay + ar, ax + ar, ay - ar); ["#FEDA75", "#FA7E1E", "#D62976", "#962FBF", "#4F5BD5"].forEach((c, i) => g.addColorStop(i/4, c));
+      ctx.beginPath(); ctx.arc(ax, ay, ar, 0, Math.PI*2); ctx.fillStyle = g; ctx.fill();
+      ctx.beginPath(); ctx.arc(ax, ay, ar - 9, 0, Math.PI*2); ctx.fillStyle = C.card; ctx.fill();
+      mockAvatar(ctx, p, s, ax, ay, ar - 17);
+      plusBadge(ctx, ax + ar*.7, ay + ar*.7, 30, "#0095F6", C.card);
+      if (st.length){ const sx0 = ax + ar + 30, colW = (x0 + cw - pad - sx0) / st.length; ctx.textAlign = "center";
+        st.forEach(([n, l], i) => { const sx = sx0 + colW*(i + .5); ctx.font = UIF(700, 40); ctx.fillStyle = C.ink; ctx.fillText(n, sx, ay - 4); ctx.font = UIF(400, 28); ctx.fillText(l, sx, ay + 38); });
+        ctx.textAlign = "left"; }
+      yy += 2*ar + 40;
+      ctx.font = UIF(700, 32); ctx.fillStyle = C.ink; ctx.fillText(name, x0 + pad, yy + 30); yy += 46;
+      ctx.font = UIF(400, 30); ctx.fillStyle = C.ink; bio.forEach((l, i) => ctx.fillText(l, x0 + pad, yy + 28 + i*40)); yy += bio.length*40 + 34;
+      const bw = (cw - 2*pad - 16) / 2;
+      rr(ctx, x0 + pad, yy, bw, 92, 18); ctx.fillStyle = "#0095F6"; ctx.fill();
+      rr(ctx, x0 + pad + bw + 16, yy, bw, 92, 18); ctx.fillStyle = C.btn2; ctx.fill();
+      ctx.textAlign = "center"; ctx.font = UIF(700, 34); ctx.fillStyle = "#FFFFFF"; ctx.fillText("Follow", x0 + pad + bw/2, yy + 58);
+      ctx.fillStyle = C.ink; ctx.fillText("Message", x0 + pad + bw*1.5 + 16, yy + 58); ctx.textAlign = "left";
+    };
+  }
+  const head = s.headline ? [headItem(s, s.headline, 64*sc, 800, W - 2*M, 0)] : [];
+  const tail = s.sub ? [{k:"rich", text:s.sub, size:30*sc, weight:500, maxW:W - 2*M, lh:1.22*(s.lh||1), color:"rgba(255,255,255,.84)", gap:0}] : [];
+  const hh = head.length ? stackHeight(ctx, head) : 0, th = tail.length ? stackHeight(ctx, tail) : 0;
+  const total = hh + (hh ? 60 : 0) + cardH + (th ? 50 + th : 0), y = Math.max(160, (H - total)/2);
+  if (head.length) drawStack(ctx, head, y, "center", W/2, t, false);
+  const cy = y + hh + (hh ? 60 : 0);
+  if (sh === "youtube" || sh === "subscribe"){ ctx.save(); ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = 50; ctx.shadowOffsetY = 18; rr(ctx, x0, cy, cw, cardH, 34); ctx.fillStyle = C.card; ctx.fill(); ctx.restore();
+    if (!dark){ rr(ctx, x0, cy, cw, cardH, 34); ctx.lineWidth = 2; ctx.strokeStyle = "rgba(0,0,0,.08)"; ctx.stroke(); } }
+  draw(cy);
+  if (tail.length) drawStack(ctx, tail, cy + cardH + 50, "center", W/2, t, false);
+}
 /* ---------- slide templates (Joseph, 2026-12-01) ----------
    slide.design picks a shape for the slide's layout (unset = the classic look); slide.tone colours the
    main (or top) panel and slide.tone2 the bottom one: unset = the day's dark base, "light" = slide.paper
@@ -1724,7 +1894,10 @@ const DESIGNS = {
           ["quote", "Big quote", {design:"quote", align:"left"}], ["frame", "Frame", {design:"frame"}]],
   step:  [["classic", "Classic", {}], ["badge", "Number badge", {design:"badge"}], ["outline", "Outline number", {design:"outline"}],
           ["white", "White page", {tone:"light"}]],
-  cta:   [["classic", "Classic", {}], ["white", "White page", {tone:"light"}], ["colour", "Day colour", {tone:"accent"}]],
+  cta:   [["classic", "Classic", {}], ["white", "White page", {tone:"light"}], ["colour", "Day colour", {tone:"accent"}],
+          ["youtube", "Watch on YouTube", {design:"youtube"}], ["youtubeLight", "Watch, light", {design:"youtube", tone:"light"}],
+          ["subscribe", "Subscribe", {design:"subscribe"}], ["follow", "Instagram follow", {design:"follow"}],
+          ["followLight", "Instagram, light", {design:"follow", tone:"light"}], ["tiktok", "TikTok follow", {design:"tiktok"}]],
   quiz:  [["classic", "Classic", {}], ["white", "White page", {tone:"light"}], ["colour", "Day colour", {tone:"accent"}]],
   trivia:[["classic", "Quiz bubbles", {}], ["white", "Bubbles, white", {tone:"light"}], ["panel", "Bold panel", {design:"panel"}],
           ["panelColour", "Bold panel, day colour", {design:"panel", tone:"accent"}], ["speech", "Speech card", {design:"speech"}],
@@ -1737,7 +1910,7 @@ const DESIGNS = {
           ["lockColour", "Lock screen, day colour", {design:"lock", tone:"accent"}]]
 };
 const DESIGN_KEYS = ["design", "tone", "tone2"];
-const SHAPES = {split:["diag", "wave", "cards", "chat"], photo:["card", "circle", "arch", "blob", "quote", "frame"], step:["badge", "outline"], cta:[], quiz:[], trivia:["tilt", "panel", "speech"], dodont:[], paper:["scallop"], chat:["lock"]};
+const SHAPES = {split:["diag", "wave", "cards", "chat"], photo:["card", "circle", "arch", "blob", "quote", "frame"], step:["badge", "outline"], cta:["youtube", "subscribe", "follow", "tiktok"], quiz:[], trivia:["tilt", "panel", "speech"], dodont:[], paper:["scallop"], chat:["lock"]};
 const shapeOf = s => (SHAPES[s.layout] || []).includes(s.design) ? s.design : null;
 // reel covers and Unbroken's pill / bar covers (slide.tpl) keep their own styles
 const designed = s => !IS_REEL && !s.tpl && !!(shapeOf(s) || s.tone || (s.layout === "split" && s.tone2));
@@ -2819,7 +2992,7 @@ function inspSlide(){
   if (!reel && DESIGNS[L]) parts.push(designSection(p, s, L));
   const anyPhoto = hasPhoto(s);
   parts.push(`<section class="grp"><h3>${L === "split" ? "Photos" : "Photo"}</h3>
-    ${L === "split" ? picker(p, s, "img", "Top still") + picker(p, s, "img2", "Bottom still") : picker(p, s, "img", L === "step" ? "Background photo (faded)" : L === "trivia" && !s.mc ? "Photo (in a circle above the question)" : L === "cta" || ["quiz", "trivia", "dodont", "paper", "chat"].includes(L) ? "Background photo (darkened)" : "Photo")}
+    ${L === "split" ? picker(p, s, "img", "Top still") + picker(p, s, "img2", "Bottom still") : picker(p, s, "img", L === "step" ? "Background photo (faded)" : L === "trivia" && !s.mc ? "Photo (in a circle above the question)" : L === "cta" && shapeOf(s) === "youtube" ? "Thumbnail (a 16:9 screenshot of the video)" : L === "cta" && shapeOf(s) ? "Profile picture (the host or the podcast)" : L === "cta" || ["quiz", "trivia", "dodont", "paper", "chat"].includes(L) ? "Background photo (darkened)" : "Photo")}
     ${anyPhoto ? `<div><span class="help">Black &amp; white</span> ${seg("bw", [["auto", "Day default"], ["on", "On"], ["off", "Off"]], s.bw === true ? "on" : s.bw === false ? "off" : "auto")}</div>
     ${L === "split" ? `<span class="help"><b>Top still</b></span>` : ""}
     ${slider("Fade", "fade", s.fade ?? 1, 0, 2, .01)}
@@ -2936,9 +3109,22 @@ function inspSlide(){
     txt.push(`<p class="help">One message per line, starting with who says it: <b>Her: Did you pay the light bill?</b> The first name sits on the left, the other on the right. A line with no name answers the one before it.</p>`);
     txt.push(field(lock ? "Date line" : "Time line in the chat", "sub", s.sub, {ph: lock ? "Saturday, 2 Aug" : "Today 21:14"}));
   } else if (L === "cta"){
-    txt.push(field("Call to action", "headline", s.headline, {area:true, count:true, fmt:true}));
+    const mock = shapeOf(s);
+    txt.push(field(mock ? "The ask, above the mock-up" : "Call to action", "headline", s.headline, {area:true, count:true, fmt:true}));
+    if (mock === "youtube"){
+      txt.push(field("Video title (exact, as on YouTube)", "tag", s.tag, {ph:"The episode's exact YouTube title"}));
+      txt.push(`<div class="row2">${field("Line under the title", "tag2", s.tag2, {ph:CHANNEL.name + " · 12K views · 2 days ago"})}${field("Length", "num", s.num, {ph:"1:18:32"})}</div>`);
+    } else if (mock === "subscribe"){
+      txt.push(field("Channel name", "tag", s.tag, {ph:CHANNEL.name}));
+      txt.push(field("Numbers under it", "tag2", s.tag2, {ph:"217K subscribers · 536 videos"}));
+      txt.push(`<p class="help">Shows ${esc(CHANNEL.yt)} before the numbers. Numbers only show when you type them.</p>`);
+    } else if (mock){
+      txt.push(`<div class="row2">${field("Name", "tag", s.tag, {ph:CHANNEL.name})}${field("Handle", "handle", s.handle, {ph:CHANNEL.ig})}</div>`);
+      txt.push(field("Stats", "tag2", s.tag2, {ph: mock === "tiktok" ? "12 Following · 89.3K Followers · 1.2M Likes" : "1,928 posts · 89.3K followers · 12 following"}));
+      txt.push(field("Bio", "text2", s.text2, {area:true, rows:2, ph:"Africa's biggest business podcast"}));
+    }
     txt.push(field("Small line", "sub", s.sub, {area:true, rows:2, fmt:true}));
-    txt.push(field("Handle", "handle", s.handle, {ph:"@konnectedminds"}));
+    if (!mock) txt.push(field("Handle", "handle", s.handle, {ph:"@konnectedminds"}));
   } else {
     txt.push(field("Tag above the text", "tag", s.tag, {ph:"e.g. The turning point"}));
     txt.push(field(reel || s.isCover ? "Cover hook" : "Main text", "headline", s.headline, {area:true, count:true, fmt:true}));
