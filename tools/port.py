@@ -355,7 +355,7 @@ function khDraft(item, v){
     const w = {}; KH_WORDS.forEach(k => { if (c[k] !== undefined && c[k] !== null) w[k] = clone(c[k]); });
     const sl = base ? S({...clone(base), ...w, id: uid()}) : S(w);
     if (look) Object.assign(sl, clone(look));
-    if (format === "carousel"){ sl.hideLabel = true; sl.align = "left"; }   // no pillar label, text set left (Joseph, 2026-12-01)
+    if (format === "carousel"){ sl.hideLabel = true; sl.align = "left"; sl.topFade = 0; }   // no pillar label, text left, no top shade (Joseph, 2026-12-01/02)
     return sl;
   });
   return normPost("desk", {title: v.title || `${format === "carousel" ? DAYS[day].pillar : FORMAT_NAME[format]} · ${fmtDate(item.date)}`,
