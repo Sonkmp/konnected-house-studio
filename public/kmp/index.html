@@ -4296,10 +4296,13 @@ async function khSlide(p, i, type, q){
   drawSlide(c.getContext("2d"), p, s, i, p.slides.length);
   return await new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error("render")), type, q));
 }
-// The Writing desk (js/desk.js): Claude writes only the words. A version becomes a post the way the
+// The Content hub (js/desk.js, formerly the Writing desk): Claude writes only the words. A version becomes a post the way the
 // New button makes one (the format's start template, then the saved look), so the desk shows exactly
 // what the designer will open, and approving saves this same post.
-const KH_WORDS = ["layout","isCover","tag","headline","sub","chip","chip1","tag2","text2","num","badge"];
+// Keep in step with WORDS in the house repo's tools/desk.py (what a copy file may carry).
+// design only matters on trivia / paper / chat / cta, where it decides what the words mean (a mock-up, a lock screen).
+const KH_WORDS = ["layout","isCover","tag","headline","sub","chip","chip1","tag2","text2","num","badge",
+  "handle","quiz","optA","optB","mc","opts","ans","design"];
 function khDraft(item, v){
   const format = item.format === "quote" ? "quote" : "carousel", day = DAYS[item.day] ? item.day : "tue";
   const look = state.presets[format === "carousel" ? day : format];
@@ -4310,6 +4313,8 @@ function khDraft(item, v){
     const w = {}; KH_WORDS.forEach(k => { if (c[k] !== undefined && c[k] !== null) w[k] = clone(c[k]); });
     const sl = base ? S({...clone(base), ...w, id: uid()}) : S(w);
     if (look) Object.assign(sl, clone(look));
+    // the copy's own shape wins over the saved look (the look's design is for its own layout)
+    if (format === "carousel" && w.design !== undefined) sl.design = w.design;
     if (format === "carousel"){ sl.hideLabel = true; sl.align = "left"; sl.topFade = 0; }   // no pillar label, text left, no top shade (Joseph, 2026-12-01/02)
     return sl;
   });

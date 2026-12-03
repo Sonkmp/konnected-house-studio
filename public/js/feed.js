@@ -237,9 +237,9 @@ function renderTop() {
   const sw = me.querySelector("[data-mode]");
   if (sw) sw.textContent = mode === "review" ? "See the poster's view" : "See the review view";
   if (s.role === "lead" || s.role === "poster") $("#fdLogo").href = "/feed/";
-  // the content lead writes on the Writing desk (desk.js) and reviews here
+  // the content lead and admins read and approve new copy on the Content hub (desk.js) and review designs here
   if (can.desk(s.role) && mode === "review" && !$("#fdPlaces"))
-    $("#fdStudios").insertAdjacentHTML("beforebegin", `<nav class="dk-places" id="fdPlaces" aria-label="Places"><a href="/desk/">Write</a><a href="/feed/" aria-current="page">Review</a></nav>`);
+    $("#fdStudios").insertAdjacentHTML("beforebegin", `<nav class="dk-places" id="fdPlaces" aria-label="Places"><a href="/desk/">Content hub</a><a href="/feed/" aria-current="page">Review</a></nav>`);
   else if ($("#fdPlaces") && mode !== "review") $("#fdPlaces").remove();
 }
 

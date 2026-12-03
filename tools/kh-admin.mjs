@@ -8,12 +8,20 @@
 //   node tools/kh-admin.mjs import <studio> <posts.json> [photo dir]   photos (named <id>.<ext>) + posts
 //   node tools/kh-admin.mjs pull <studio> [out.json]      export a studio's posts
 //
+// The Content hub (/desk/): every new carousel and quote card goes there first; Joseph or the content
+// lead approves it on the site, and that makes the studio draft. The content heads use these instead
+// of `push`, with the same copy file and the same checks as tools/desk.py (house repo):
+//   node tools/kh-admin.mjs desk <studio> <copy.json> [--by <name>]   add (or update, same "id") a hub item
+//   node tools/kh-admin.mjs desk-get <studio> <id> [out.json]         one item, to revise it, then `desk` it back
+//   node tools/kh-admin.mjs desk-list [studio] [--all]                what's waiting on the hub
+//
 // Key: $KH_SA_KEY, or ../.secrets/firebase-admin.json next to the repo.
 import admin from "firebase-admin";
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
 import { fileURLToPath } from "url";
+import { spawnSync } from "child_process";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.dirname(here);
@@ -52,6 +60,47 @@ export async function pushPosts(studio, posts) {
   return n;
 }
 
+/* ---------- the Content hub ---------- */
+const SITE = process.env.KH_SITE || "https://kh-design-studio.vercel.app";
+const DESK_PY = path.join(repo, "..", "tools", "desk.py");
+const hubUrl = (studio, id) => `${SITE}/desk/#${studio}` + (id ? "/" + encodeURIComponent(id) : "");
+// The same checks as desk.py (it is the one source of the rules): returns a list of problems.
+export function checkCopy(file) {
+  if (!fs.existsSync(DESK_PY)) die(`Can't find ${DESK_PY} (the copy checker in the konnected-house repo).`);
+  const r = spawnSync("python3", [DESK_PY, "check", file], { encoding: "utf8" });
+  if (r.error) die(`Couldn't run python3 for the copy check: ${r.error.message}`);
+  if (r.status === 0) return [];
+  const out = (r.stdout + r.stderr).trim();
+  return out.split("\n").map(l => l.replace(/^\s*- /, "").trim()).filter(l => l && l !== "Not ready:");
+}
+// Writes one hub item in the shape desk.py writes. Never over an approved item, and never over a newer
+// edit: an update must carry the updatedAt it was fetched with (desk-get), like desk.py push.
+export async function putOnHub(studio, item, by, store = db) {
+  item = JSON.parse(JSON.stringify(item));
+  delete item.studio;
+  let id = item.id; delete item.id;
+  const seen = item.updatedAt; delete item.updatedAt;
+  const col = store.collection("studios").doc(studio).collection("desk"), given = !!id;
+  if (!id) id = `${item.date}-${item.format}-` + Array.from({ length: 4 }, () => "abcdefghijklmnopqrstuvwxyz0123456789"[crypto.randomInt(36)]).join("");
+  const ref = col.doc(id);
+  return store.runTransaction(async tx => {
+    const snap = await tx.get(ref), old = snap.exists ? snap.data() : null;
+    if (given && !old) throw new Error(`No hub item "${id}" in ${studio}. Leave "id" and "updatedAt" out to add a new one.`);
+    if (!given && old) throw new Error(`New item id "${id}" is taken; run it again.`);
+    if (old && seen !== old.updatedAt) {
+      const who = old.updatedBy || old.by || "someone";
+      throw new Error(`"${id}" changed on the hub since this file was fetched (last saved by ${who}). Fetch it again with: node tools/kh-admin.mjs desk-get ${studio} ${id} <file.json>, make the change in that file, then desk it again.`);
+    }
+    if (old && old.status === "approved")
+      throw new Error(`"${id}" was already approved and sent to the studio. Changes now go through comments on the design, or put it on the hub as a new item without "id".`);
+    const now = Date.now();
+    const data = { label: "", guest: "", ...item, status: "writing", by: (old && old.by) || by,
+      createdAt: (old && old.createdAt) || now, updatedAt: now, updatedBy: by };
+    tx.set(ref, data);
+    return { id, updated: !!old, data };
+  });
+}
+
 const [cmd, ...args] = process.argv.slice(2);
 if (cmd === "rules") {
   const src = fs.readFileSync(path.join(repo, "firestore.rules"), "utf8");
@@ -88,6 +137,41 @@ if (cmd === "rules") {
   const posts = Object.fromEntries(snap.docs.map(d => [d.id, d.data()]));
   const json = JSON.stringify(posts, null, 2);
   if (out) { fs.writeFileSync(out, json); console.log(`wrote ${snap.size} post(s) to ${out}`); } else console.log(json);
+} else if (cmd === "desk") {
+  const [studio, file, ...rest] = args;
+  studioArg(studio);
+  if (!file) die("usage: desk <kmp|unbroken> <copy.json> [--by <name>]");
+  const bi = rest.indexOf("--by"), by = bi >= 0 && rest[bi + 1] ? rest[bi + 1] : `${studio}-content-head`;
+  const problems = checkCopy(file);
+  if (problems.length) die("The copy file isn't ready:\n  - " + problems.join("\n  - "));
+  const item = JSON.parse(fs.readFileSync(file, "utf8"));
+  if (item.id && item.updatedAt === undefined) die(`"${item.id}" has no updatedAt. Start from: node tools/kh-admin.mjs desk-get ${studio} ${item.id} <file.json>`);
+  try {
+    const r = await putOnHub(studio, item, by), n = (item.versions || []).length;
+    console.log(`${r.updated ? "Updated" : "Added"} "${item.topic}" (${n} version${n === 1 ? "" : "s"}) on the ${studio.toUpperCase()} Content hub, by ${by}.`);
+    console.log(`ID:   ${r.id}`);
+    console.log(`Open: ${hubUrl(studio, r.id)}`);
+  } catch (e) { die(e.message); }
+} else if (cmd === "desk-get") {
+  const [studio, id, out] = args;
+  studioArg(studio); if (!id) die("usage: desk-get <kmp|unbroken> <id> [out.json]");
+  const snap = await db.collection("studios").doc(studio).collection("desk").doc(id).get();
+  if (!snap.exists) die(`No hub item "${id}" in ${studio}.`);
+  const x = { id, ...snap.data() };
+  // updatedAt stays: desk uses it to make sure nobody changed the item in between
+  for (const k of ["status", "chosen", "postId", "by", "createdAt", "updatedBy", "approvedAt", "approvedBy"]) delete x[k];
+  const text = JSON.stringify(x, null, 2);
+  if (out) { fs.writeFileSync(out, text + "\n"); console.log(`Saved to ${out}. Edit it, then: node tools/kh-admin.mjs desk ${studio} ${out}`); }
+  else console.log(text);
+} else if (cmd === "desk-list") {
+  const all = args.includes("--all"), which = args.filter(a => STUDIOS.includes(a));
+  for (const st of which.length ? which : STUDIOS) {
+    const snap = await db.collection("studios").doc(st).collection("desk").get();
+    const rows = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(x => all || (x.status || "writing") === "writing")
+      .sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")) || a.id.localeCompare(b.id));
+    console.log(`${st.toUpperCase()} Content hub: ${rows.length} item${rows.length === 1 ? "" : "s"}${all ? "" : " waiting"}`);
+    for (const x of rows) console.log(`  ${x.id}  ${x.date || ""}  ${x.format || ""}  ${(x.versions || []).length}v  ${x.topic || ""}  by ${x.by || "?"}${all ? `  [${x.status || "writing"}]` : ""}`);
+  }
 } else if (cmd) {
   die(`unknown command ${cmd}`);
 }

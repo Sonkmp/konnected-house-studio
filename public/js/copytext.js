@@ -1,8 +1,8 @@
-// "Copy text": the words of a post (or a Writing desk version) as plain text, for designing somewhere
+// "Copy text": the words of a post (or a Content hub version) as plain text, for designing somewhere
 // else, like Canva (Joseph, 2026-12-01). By slide (each slide with its own Copy button, so it can be
 // pasted one slide at a time) or as paragraphs, plus the caption. Highlight marks (*word*, **word**,
 // ==word==) are taken out, and the highlighted words are listed so the designer knows what to colour.
-// Used by the studios (studio.js, toolbar button) and the Writing desk (desk.js).
+// Used by the studios (studio.js, toolbar button) and the Content hub (desk.js).
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const MARKS = /==(.+?)==|\*\*(.+?)\*\*|\*(.+?)\*/g;
@@ -18,6 +18,12 @@ export function slideLines(sl) {
   add("Label", sl.tag);
   add("Number", sl.num);
   add("", sl.headline);
+  // Quiz game options (A to D) or score bands, and the right answer; True or false option names
+  const opts = sl.layout === "trivia" ? String(sl.opts || "").split("\n").map(x => x.trim()).filter(Boolean) : [];
+  if (sl.layout === "trivia" && sl.mc === "score") opts.forEach(o => add("Score", o));
+  else opts.slice(0, 4).forEach((o, i) => add("ABCD"[i], o));
+  if (sl.layout === "trivia" && !sl.mc && sl.ans) add("Answer", sl.ans);
+  if (sl.layout === "quiz" && (sl.optA || sl.optB)) add("Options", `${sl.optA || "True"} / ${sl.optB || "False"}`);
   add("", sl.sub);
   if (person(sl.chip1)) out.push({ label: "Guest", text: person(sl.chip1) });
   add("Bottom label", sl.tag2);
@@ -27,7 +33,9 @@ export function slideLines(sl) {
 }
 const colourOf = sl => [...new Set(["headline", "sub", "text2"].flatMap(f => marked(sl[f])))];
 const kindOf = (p, sl, j) => (p.format === "quote" ? "Quote card" : p.format === "reel" ? "Reel cover"
-  : sl.isCover ? "Cover" : sl.layout === "cta" ? "Closing" : sl.layout === "split" ? "Two stills" : sl.layout === "step" ? "Step" : "");
+  : sl.layout === "quiz" ? "True or false" : sl.layout === "trivia" ? "Quiz game" : sl.isCover ? "Cover"
+  : sl.layout === "cta" ? "Closing" : sl.layout === "split" ? "Two stills" : sl.layout === "step" ? "Step"
+  : sl.layout === "dodont" ? "Do & Don't" : sl.layout === "paper" ? "Paper note" : sl.layout === "chat" ? (sl.design === "lock" ? "Lock screen" : "Chat") : "");
 
 // the text one slide's Copy button puts on the clipboard: just its words, guest line included
 export function slideText(sl) {
@@ -49,7 +57,8 @@ export function paragraphs(p) {
   const paras = (p.slides || []).map(sl => {
     const ls = slideLines(sl), hasLabel = ls.some(l => l.label === "Label");
     const words = ls.flatMap(l => l.label === "Label" || l.label === "Bottom label" ? [l.text + ":"]
-      : l.label === "Number" ? (hasLabel ? [] : [l.text + "."]) : l.label ? [] : [l.text]);
+      : l.label === "Number" ? (hasLabel ? [] : [l.text + "."]) : /^[ABCD]$/.test(l.label) ? [`${l.label}. ${l.text}`]
+      : l.label === "Score" || l.label === "Options" ? [l.text] : l.label ? [] : [l.text]);
     const who = ls.filter(l => l.label === "Guest").map(l => l.text).join(" / ");
     const show = who && who !== last; if (who) last = who;
     return [words.join(" "), show ? `— ${who}` : ""].filter(Boolean).join(" ");

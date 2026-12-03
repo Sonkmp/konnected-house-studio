@@ -51,7 +51,7 @@ export const can = {
   see: (role, post) => role !== "poster" || FINISHED.includes(post && post.status),
   design: role => DESIGNS.includes(role),
   approve: role => APPROVERS.includes(role),
-  // the Writing desk: copy before it's a post (content lead and admins)
+  // the Content hub (/desk/): new copy before it's a post (content lead and admins)
   desk: role => APPROVERS.includes(role),
   // which status changes a role may make: approvers any; posters between Ready and Posted;
   // social media managers anything but Ready; designers and contributors only Draft and For review
@@ -151,7 +151,7 @@ export function sidebarHTML(s, current) {
     <nav class="sb-nav" aria-label="Site">
       <div class="sb-group">Overview</div>
       ${link("/", "home", "Home", ICONS.home)}
-      ${can.desk(s.role) ? link("/desk/", "desk", "Writing desk", ICONS.pen) : ""}
+      ${can.desk(s.role) ? link("/desk/", "desk", "Content hub", ICONS.pen) : ""}
       ${can.approve(s.role) ? link("/feed/", "feed", "Review feed", ICONS.check) : ""}
       <div class="sb-group">Studios</div>
       ${Object.values(STUDIOS).map(st => link(st.path, st.key, st.name, `<span class="sw" style="--c:${st.accent}"></span>`)).join("")}

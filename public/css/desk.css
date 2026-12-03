@@ -1,6 +1,7 @@
-/* The Writing desk (js/desk.js), for the content lead. It builds on the feed's look (css/feed.css):
-   Instagram's colours and type, light or dark like the device. Wider than the feed, so versions can
-   sit side by side on a laptop; on a phone they become tabs. */
+/* The Content hub (js/desk.js, formerly the Writing desk), for Joseph and the content lead. It builds on
+   the feed's look (css/feed.css): Instagram's colours and type, light or dark like the device. The list
+   is a grid of covers; an item shows the slides big on the left and every word on the right (Joseph,
+   2026-12-03: "the full text copy should be on the right"); on a phone they stack. */
 
 /* ---------- top ---------- */
 .dk .fd-bar{max-width:1240px}
@@ -176,4 +177,123 @@
 @container (max-width:440px){
   .dk-tgl{padding:0 9px}
   .dk-tgl svg + span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+}
+
+/* ---------- Content hub (2026-12-03) ---------- */
+.dk .fd-bar{max-width:1400px}
+.dk-main{max-width:1400px}
+.fd-st.dk-both{padding:0 14px}
+.dk-stp{font-style:normal;font-weight:700;font-size:11px;padding:1px 7px;border-radius:99px;border:1px solid var(--c);color:var(--ig-fg);margin-right:6px;white-space:nowrap}
+
+/* the list: filters, then covers in a grid (grouped by post date when sorted that way) */
+.dk-filters{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin:16px 0 0}
+.dk-sel{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--ig-dim)}
+.dk-sel select{height:36px;padding:0 10px;border:1px solid var(--ig-soft-2);border-radius:10px;background:var(--ig-bg);color:var(--ig-fg);font:inherit;font-size:13.5px;font-weight:600;max-width:220px}
+.dk-count{margin-left:auto;font-size:12.5px;color:var(--ig-dim)}
+.dk-groups{display:flex;flex-wrap:wrap;gap:6px 34px;margin-top:4px}
+.dk-group{margin-top:18px;flex:0 1 auto;min-width:0}
+.dk-group .dk-grid{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:210px}
+.dk-sel span{white-space:nowrap}
+.dk-day{margin:0 0 10px;font-size:13px;font-weight:700;letter-spacing:.03em;color:var(--ig-dim);text-transform:uppercase;display:flex;align-items:center;gap:10px}
+.dk-day .fd-when{text-transform:none;letter-spacing:0}
+.dk-filters + .dk-grid{margin-top:18px}
+.dk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:22px 18px}
+.dk-card{display:flex;flex-direction:column;gap:10px;color:var(--ig-fg);text-decoration:none;border-radius:12px;padding:6px;margin:-6px}
+.dk-card:hover{background:var(--ig-soft)}
+.dk-cimg{position:relative;display:block}
+.dk-cthb{display:block;width:100%;border-radius:10px;overflow:hidden;background:#111;box-shadow:0 1px 0 var(--ig-line),0 6px 18px rgba(0,0,0,.18)}
+.dk-cthb img{width:100%;height:100%;object-fit:cover;display:block}
+.dk-cthb.none{background:var(--ig-soft)}
+.dk-st{position:absolute;left:8px;top:8px;display:inline-flex;align-items:center;gap:4px;font-style:normal;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:99px;background:rgba(0,0,0,.66);color:#fff;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.dk-st svg{width:13px;height:13px}
+.dk-st.ok{background:#2E8A00}
+.dk-st.wait::before{content:"";width:7px;height:7px;border-radius:50%;background:#F5B83D}
+.dk-nv{position:absolute;right:8px;top:8px;font-style:normal;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:99px;background:rgba(0,0,0,.66);color:#fff}
+.dk-cbody{display:flex;flex-direction:column;gap:3px;line-height:1.35;padding:0 2px}
+.dk-cbody b{font-size:15px;font-weight:650;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.dk-cmeta,.dk-cby{font-size:12.5px;color:var(--ig-dim)}
+@media (max-width:520px){
+  .dk-main{padding-left:16px;padding-right:16px}
+  .dk-grid,.dk-group .dk-grid{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:row;grid-auto-columns:auto;gap:18px 12px}
+  .dk-groups{display:block}
+  .dk-count{margin-left:0;flex-basis:100%}
+}
+
+/* one item: header row, then the stage (slides left, words right) */
+.dk-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 24px;padding:14px 0 0;max-width:none}
+.dk-htitle{min-width:0;flex:1 1 360px}
+.dk-head h1{margin:4px 0 4px;font-size:clamp(19px,2.2vw,24px)}
+.dk-meta b{font-weight:600;color:var(--ig-fg)}
+.dk-plan{margin:0;flex:0 1 auto}
+.dk-idf{margin-left:0}
+.dk-item > .dk-done{margin-top:12px}
+.dk-stage.dk-ver{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(360px,1fr);gap:22px;margin-top:16px;border:0;border-radius:0;overflow:visible;background:none;box-shadow:none;min-height:480px}
+.dk-stage.chosen{box-shadow:none}
+.dk-pv{display:flex;flex-direction:column;min-height:0;min-width:0;gap:10px}
+.dk-pvbox{flex:1;min-height:0;container-type:size;display:grid;place-items:center}
+.dk-pvbox .fd-media{width:min(100cqw,calc(100cqh * var(--r)));border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.dk-pvfoot{display:flex;align-items:center;justify-content:center;gap:14px;flex:none}
+.dk-pvfoot .dk-dots{padding:0}
+.dk-pvcount{font-size:13px;color:var(--ig-dim)}
+.dk-pvcount b{color:var(--ig-fg)}
+.dk-copy{display:flex;flex-direction:column;min-height:0;min-width:0;border:1px solid var(--ig-line);border-radius:14px;overflow:hidden;background:var(--ig-bg)}
+.dk-stage.chosen .dk-copy{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok)}
+.dk-ctop{flex:none;border-bottom:1px solid var(--ig-line)}
+.dk-vpick{display:flex;gap:6px;padding:10px 12px 0}
+.dk-vpick button{min-width:44px;height:34px;padding:0 12px;border-radius:99px;border:1px solid var(--ig-soft-2);background:var(--ig-bg);color:var(--ig-dim);font-weight:700;font-size:13.5px;display:inline-flex;align-items:center;justify-content:center;gap:4px}
+.dk-vpick button svg{width:14px;height:14px;color:var(--ok)}
+.dk-vpick button[aria-selected="true"]{background:var(--ig-fg);border-color:var(--ig-fg);color:var(--ig-bg)}
+.dk-wscroll{flex:1;min-height:0;overflow:auto;position:relative}
+.dk-words{list-style:none;margin:0;padding:6px 0}
+.dk-w{display:flex;gap:12px;padding:12px 12px 12px 14px;border-left:3px solid transparent;cursor:pointer;border-bottom:1px solid var(--ig-line)}
+.dk-w:hover{background:color-mix(in srgb,var(--ig-soft) 60%,transparent)}
+.dk-w.on{background:var(--ig-soft);border-left-color:var(--ig-blue)}
+.dk-w:focus-visible{outline:2px solid var(--ig-blue);outline-offset:-2px}
+.dk-w .dk-tn{width:24px;font-size:14px;color:var(--ig-dim)}
+.dk-w.on .dk-tn{color:var(--ig-blue)}
+.dk-wb{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+.dk-tags{display:flex;flex-wrap:wrap;gap:5px}
+.dk-tag.pill{background:var(--ig-fg);color:var(--ig-bg)}
+.dk-wb em,.dk-wb strong{font-style:normal;color:var(--ig-blue)}
+.dk-wb mark{background:var(--ig-blue);color:#fff;padding:0 4px;border-radius:3px}
+.dk-mini{flex:none;align-self:flex-start;display:inline-flex;align-items:center;gap:5px;height:30px;min-width:30px;padding:0 8px;justify-content:center;border-radius:8px;border:1px solid transparent;background:none;color:var(--ig-dim);font-weight:600;font-size:12.5px}
+.dk-mini svg{width:15px;height:15px}
+.dk-mini:hover{border-color:var(--ig-soft-2);color:var(--ig-fg);background:var(--ig-bg)}
+.dk-w:not(:hover):not(.on) .dk-mini{opacity:.55}
+.dk-cap{padding:14px 14px 16px}
+.dk-caph{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
+.dk-caph b{margin:0}
+.dk-cap em,.dk-cap strong{font-style:normal;color:var(--ig-blue)}
+.dk-cfoot{flex:none;display:flex;gap:8px;padding:12px;border-top:1px solid var(--ig-line);background:var(--ig-bg)}
+.dk-cfoot .fd-btn{flex:none}
+.dk-cfoot .fd-btn.primary{flex:1}
+.dk-cfoot .fd-btn svg{width:17px;height:17px}
+.dk-cfoot .dk-chosen{flex:1;margin:0;padding:9px}
+.dk-chosen.off{background:var(--ig-soft);color:var(--ig-dim)}
+.dk-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin-top:14px}
+.dk-foot .dk-hint{margin:0}
+.dk-foot .dk-drop{margin:0}
+/* the fun layouts in the words: quiz options, score bands, chat lines */
+.dk-opts{list-style:none;margin:2px 0 0;padding:0;display:flex;flex-direction:column;gap:4px}
+.dk-opts li{display:flex;gap:8px;align-items:baseline;padding:6px 10px;border:1px solid var(--ig-line);border-radius:10px;font-size:14px}
+.dk-opts li b{font-size:12px;color:var(--ig-dim)}
+.dk-opts li.ok{border-color:#46C001;background:color-mix(in srgb,#46C001 10%,transparent)}
+.dk-opts li.ok::after{content:"right answer";margin-left:auto;font-size:11.5px;font-weight:700;color:#2E8A00}
+.dk-chat{display:flex;flex-direction:column;gap:4px}
+.dk-chat p{margin:0;font-size:14.5px;line-height:1.4}
+.dk-ef select{height:42px;padding:0 12px;border:1px solid var(--ig-soft-2);border-radius:10px;background:var(--ig-bg);color:var(--ig-fg);font:inherit;font-size:15px;max-width:200px}
+
+/* phone and narrow windows: the preview, then the words; the approve bar stays at the bottom */
+@media (max-width:899px){
+  .dk-stage.dk-ver{display:flex;flex-direction:column;gap:14px;height:auto !important}
+  .dk-pvbox{container-type:normal;display:block}
+  .dk-pvbox .fd-media{width:100%;max-width:470px;margin:0 auto}
+  .dk-copy{overflow:visible}
+  .dk-wscroll{overflow:visible}
+  .dk-cfoot{position:sticky;bottom:0;z-index:5;padding-bottom:calc(12px + env(safe-area-inset-bottom));border-radius:0 0 14px 14px}
+  .dk-plan{flex-basis:100%}
+}
+@media (max-width:520px){
+  .dk-head{padding-left:0;padding-right:0}
+  .dk-copy{border-radius:12px}
 }
